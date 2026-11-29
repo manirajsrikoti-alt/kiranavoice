@@ -103,6 +103,7 @@ export const VoiceCommandSchema = z.object({
   navigationAction: z
     .enum([
       "counter",
+      "pos",
       "inventory",
       "suppliers",
       "reports",

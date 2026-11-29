@@ -60,7 +60,7 @@ export interface ActiveQrModal {
   note?: string;
 }
 
-export type AppTab = "counter" | "inventory" | "suppliers" | "reports";
+export type AppTab = "counter" | "pos" | "inventory" | "suppliers" | "reports";
 export type UiVoiceAction = "bill_scan" | "wispr_batch" | "voice_guard" | "export_csv" | null;
 
 interface KiranaState {
@@ -629,9 +629,10 @@ export const useKiranaStore = create<KiranaState>()(
         if (payload.intent === "NAVIGATE_ACTION") {
           const act = payload.navigationAction;
           let reply = payload.spokenReply || "Done.";
-          if (act === "counter" || act === "inventory" || act === "suppliers" || act === "reports") {
+          if (act === "counter" || act === "pos" || act === "inventory" || act === "suppliers" || act === "reports") {
             set({ activeTab: act });
-            reply = payload.spokenReply || (isTe ? `${act} page open chesamu.` : `${act} khol diya hai.`);
+            const label = act === "pos" ? "Quick POS Billing" : act;
+            reply = payload.spokenReply || (isTe ? `${label} open chesamu.` : `${label} khol diya hai.`);
           } else if (act === "night_mode") {
             set({ theme: "dark" });
             reply = payload.spokenReply || "Night mode on ho gaya.";

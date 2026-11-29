@@ -144,18 +144,6 @@ export default function HomePage() {
     );
   }, [inventory, invSearch]);
 
-  const posFilteredSkus = useMemo(() => {
-    const q = posSearch.trim().toLowerCase();
-    if (!q) return inventory.slice(0, 6);
-    return inventory
-      .filter(
-        (i) =>
-          i.canonicalName.toLowerCase().includes(q) ||
-          i.aliases.some((a) => a.toLowerCase().includes(q))
-      )
-      .slice(0, 8);
-  }, [inventory, posSearch]);
-
   const cartDetails = useMemo(() => {
     const map = new Map(inventory.map((i) => [i.skuId, i]));
     const lines = cart
@@ -310,7 +298,8 @@ export default function HomePage() {
   }
 
   const navItems = [
-    { id: "counter", label: "Counter & POS", short: "Counter", icon: IndianRupee },
+    { id: "counter", label: "Counter & Khata", short: "Counter", icon: IndianRupee },
+    { id: "pos", label: "Quick POS Billing", short: "POS Bill", icon: ShoppingCart },
     { id: "inventory", label: "Inventory & CSV", short: "Inventory", icon: Package },
     { id: "suppliers", label: "Suppliers & Bills", short: "Suppliers", icon: Truck },
     { id: "reports", label: "Power BI Reports", short: "Reports", icon: BarChart3 },
@@ -508,20 +497,20 @@ export default function HomePage() {
           </div>
         </div>
 
-        <nav className="max-w-xl mx-auto px-3 pb-2.5 grid grid-cols-4 gap-1.5">
+        <nav className="max-w-xl mx-auto px-3 pb-2.5 grid grid-cols-5 gap-1">
           {navItems.map(({ id, short, icon: Icon }) => (
             <button
               key={id}
               type="button"
               onClick={() => setTab(id)}
-              className={`min-h-[40px] py-2 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+              className={`min-h-[40px] py-2 px-1 rounded-xl text-[11px] font-bold flex flex-col sm:flex-row items-center justify-center gap-1 transition cursor-pointer ${
                 tab === id
                   ? "bg-emerald-500 text-slate-950 shadow-sm"
                   : "bg-white/5 text-slate-300 hover:bg-white/10"
               }`}
             >
-              <Icon className="w-3.5 h-3.5" />
-              {short}
+              <Icon className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{short}</span>
             </button>
           ))}
         </nav>
@@ -531,8 +520,8 @@ export default function HomePage() {
         <main className="max-w-7xl mx-auto px-3 sm:px-6 py-4 lg:py-6 space-y-4">
           {tab === "counter" && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              {/* Column 1: Overview, KPIs, Urgent Alerts & Log */}
-              <div className="lg:col-span-6 xl:col-span-4 space-y-4">
+              {/* Left Column: Overview, KPIs, Urgent Alerts & Log */}
+              <div className="lg:col-span-7 space-y-4">
                 {/* Voice Prompt Hint + Briefing */}
                 <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900 to-emerald-950 text-white px-4 py-3 shadow-sm border border-slate-800 flex items-center justify-between gap-3">
                   <div className="min-w-0">
@@ -703,148 +692,8 @@ export default function HomePage() {
                 </section>
               </div>
 
-              {/* Column 2 (Separate Dedicated Column): Quick POS Billing Pad */}
-              <div className="lg:col-span-6 xl:col-span-4">
-                <section className="rounded-2xl bg-white border border-slate-200/80 p-4 shadow-sm space-y-3 lg:sticky lg:top-6">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-base font-bold text-slate-900 flex items-center gap-1.5">
-                      <ShoppingCart className="w-4 h-4 text-emerald-600" />
-                      Quick POS Billing Pad
-                    </h2>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        openQrModal({
-                          title: "Counter UPI Payment",
-                          amount: cartDetails.grandTotal || 100,
-                          note: "Counter bill",
-                        })
-                      }
-                      className="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 flex items-center gap-1 cursor-pointer"
-                    >
-                      <QrCode className="w-3.5 h-3.5 text-emerald-600" />
-                      Pay QR
-                    </button>
-                  </div>
-
-                  <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-                    <input
-                      type="text"
-                      value={posSearch}
-                      onChange={(e) => setPosSearch(e.target.value)}
-                      placeholder="Tap items to add to bill (chini, tel, milk)..."
-                      className="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    />
-                  </div>
-
-                  <div className="flex flex-wrap gap-1.5">
-                    {posFilteredSkus.map((sku) => (
-                      <button
-                        key={sku.skuId}
-                        type="button"
-                        onClick={() => addToCart(sku.skuId)}
-                        className="px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-xs font-semibold text-slate-800 flex items-center gap-1.5 transition cursor-pointer"
-                      >
-                        <Plus className="w-3 h-3 text-emerald-600" />
-                        <span>{sku.canonicalName}</span>
-                        <span className="text-emerald-700 font-bold tabular-nums">
-                          ₹{sku.sellingPrice}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-
-                  {cartDetails.lines.length === 0 ? (
-                    <div className="rounded-xl bg-slate-50 border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
-                      Tap items above or speak via <strong>Auto VAD</strong> to bill hands-free.
-                    </div>
-                  ) : (
-                    <div className="pt-2 border-t border-slate-100 space-y-2.5">
-                      <div className="space-y-1.5">
-                        {cartDetails.lines.map((line) => (
-                          <div
-                            key={line.skuId}
-                            className="flex items-center justify-between text-xs bg-slate-50 px-2.5 py-1.5 rounded-xl"
-                          >
-                            <span className="font-semibold text-slate-800 truncate pr-2">
-                              {line.name} (₹{line.price}/{line.unit})
-                            </span>
-                            <div className="flex items-center gap-2 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => updateCartQty(line.skuId, -1)}
-                                className="w-6 h-6 rounded-lg bg-white border border-slate-200 flex items-center justify-center cursor-pointer"
-                              >
-                                <Minus className="w-3 h-3" />
-                              </button>
-                              <span className="font-bold tabular-nums w-5 text-center">
-                                {line.qty}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => updateCartQty(line.skuId, 1)}
-                                className="w-6 h-6 rounded-lg bg-white border border-slate-200 flex items-center justify-center cursor-pointer"
-                              >
-                                <Plus className="w-3 h-3" />
-                              </button>
-                              <span className="font-extrabold text-slate-900 tabular-nums w-12 text-right">
-                                ₹{line.total}
-                              </span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <select
-                          value={posCustomerId}
-                          onChange={(e) => setPosCustomerId(e.target.value)}
-                          className="text-xs rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-slate-800"
-                        >
-                          <option value="">Customer (for Udhaar)...</option>
-                          {customers.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name} (₹{c.totalUdhaar})
-                            </option>
-                          ))}
-                        </select>
-                        <p className="text-sm font-extrabold text-slate-900 tabular-nums">
-                          Total: ₹{cartDetails.grandTotal}
-                        </p>
-                      </div>
-
-                      <div className="grid grid-cols-3 gap-2">
-                        <button
-                          type="button"
-                          onClick={() => checkoutCart("SALE_CASH")}
-                          className="py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
-                        >
-                          Cash Bill
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => checkoutCart("SALE_UPI")}
-                          className="py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
-                        >
-                          UPI Bill
-                        </button>
-                        <button
-                          type="button"
-                          disabled={!posCustomerId}
-                          onClick={() => checkoutCart("SALE_UDHAAR")}
-                          className="py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
-                        >
-                          Add Udhaar
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </section>
-              </div>
-
-              {/* Column 3: Customer Khata */}
-              <div className="lg:col-span-12 xl:col-span-4">
+              {/* Right Column: Customer Khata */}
+              <div className="lg:col-span-5">
                 <section className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-3 lg:sticky lg:top-6">
                   <div className="flex items-center justify-between">
                     <h2 className="text-base font-bold text-slate-900 flex items-center gap-1.5">
@@ -975,6 +824,179 @@ export default function HomePage() {
                   </div>
                 </section>
               </div>
+            </div>
+          )}
+
+          {tab === "pos" && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              {/* Left: Product Catalog Picker */}
+              <section className="lg:col-span-7 rounded-2xl bg-white border border-slate-200/80 p-4 shadow-sm space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900 flex items-center gap-1.5">
+                      <ShoppingCart className="w-4 h-4 text-emerald-600" />
+                      Quick POS Billing Catalog
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Tap products to add to bill, or speak via Auto VAD anytime.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="relative">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                  <input
+                    type="text"
+                    value={posSearch}
+                    onChange={(e) => setPosSearch(e.target.value)}
+                    placeholder="Search SKU or Hinglish/Telugu alias (chini, tel, sakkara, doodh)..."
+                    className="w-full pl-10 pr-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  {(posSearch.trim()
+                    ? inventory.filter(
+                        (i) =>
+                          i.canonicalName
+                            .toLowerCase()
+                            .includes(posSearch.trim().toLowerCase()) ||
+                          i.aliases.some((a) =>
+                            a.toLowerCase().includes(posSearch.trim().toLowerCase())
+                          )
+                      )
+                    : inventory
+                  ).map((sku) => (
+                    <button
+                      key={sku.skuId}
+                      type="button"
+                      onClick={() => addToCart(sku.skuId)}
+                      className="text-left p-3 rounded-xl bg-slate-50 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 transition cursor-pointer space-y-1"
+                    >
+                      <p className="text-sm font-bold text-slate-900 truncate">
+                        {sku.canonicalName}
+                      </p>
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-extrabold text-emerald-700 tabular-nums">
+                          ₹{sku.sellingPrice}/{sku.unitType}
+                        </span>
+                        <span className="text-slate-500 tabular-nums">
+                          Stock: {sku.stockQty}
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </section>
+
+              {/* Right: Live Bill Cart & Payment */}
+              <section className="lg:col-span-5 rounded-2xl bg-white border border-slate-200/80 p-4 shadow-sm space-y-3 lg:sticky lg:top-6">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-base font-bold text-slate-900">
+                    Current Counter Bill
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openQrModal({
+                        title: "Counter UPI Payment",
+                        amount: cartDetails.grandTotal || 100,
+                        note: "Counter bill",
+                      })
+                    }
+                    className="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 flex items-center gap-1 cursor-pointer"
+                  >
+                    <QrCode className="w-3.5 h-3.5 text-emerald-600" />
+                    Pay QR
+                  </button>
+                </div>
+
+                {cartDetails.lines.length === 0 ? (
+                  <div className="rounded-xl bg-slate-50 border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">
+                    No items in bill yet. Tap items on the left or speak into the mic.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                      {cartDetails.lines.map((line) => (
+                        <div
+                          key={line.skuId}
+                          className="flex items-center justify-between text-xs bg-slate-50 px-3 py-2 rounded-xl"
+                        >
+                          <span className="font-semibold text-slate-800 truncate pr-2">
+                            {line.name} (₹{line.price}/{line.unit})
+                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => updateCartQty(line.skuId, -1)}
+                              className="w-7 h-7 rounded-lg bg-white border border-slate-200 flex items-center justify-center cursor-pointer"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <span className="font-bold tabular-nums w-5 text-center">
+                              {line.qty}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => updateCartQty(line.skuId, 1)}
+                              className="w-7 h-7 rounded-lg bg-white border border-slate-200 flex items-center justify-center cursor-pointer"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
+                            <span className="font-extrabold text-slate-900 tabular-nums w-14 text-right">
+                              ₹{line.total}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                      <select
+                        value={posCustomerId}
+                        onChange={(e) => setPosCustomerId(e.target.value)}
+                        className="text-xs rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-slate-800 flex-1 min-w-[160px]"
+                      >
+                        <option value="">Customer (for Udhaar)...</option>
+                        {customers.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} (₹{c.totalUdhaar})
+                          </option>
+                        ))}
+                      </select>
+                      <p className="text-base font-extrabold text-slate-900 tabular-nums">
+                        Total: ₹{cartDetails.grandTotal}
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => checkoutCart("SALE_CASH")}
+                        className="py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                      >
+                        Cash Bill
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => checkoutCart("SALE_UPI")}
+                        className="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                      >
+                        UPI Bill
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!posCustomerId}
+                        onClick={() => checkoutCart("SALE_UDHAAR")}
+                        className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
+                      >
+                        Add Udhaar
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </section>
             </div>
           )}
 
