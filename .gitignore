@@ -1,6 +1,7 @@
 .env*.local
 .env
 .vercel
+supabase/.temp
 node_modules/
 .next/
 .DS_Store

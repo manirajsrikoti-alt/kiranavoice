@@ -70,6 +70,7 @@ interface KiranaState {
   theme: "light" | "dark";
   activeTab: AppTab;
   pendingUiAction: UiVoiceAction;
+  cloudStatus: "local" | "syncing" | "synced";
   customers: Customer[];
   inventory: InventoryItem[];
   suppliers: Supplier[];
@@ -118,6 +119,7 @@ interface KiranaState {
   dismissToast: () => void;
   teachAlias: (skuId: string, newAlias: string) => void;
   importInventoryItems: (items: InventoryItem[]) => number;
+  hydrateFromCloud: () => Promise<void>;
   resetDemoData: () => void;
 }
 
@@ -172,6 +174,7 @@ export const useKiranaStore = create<KiranaState>()(
       theme: "light",
       activeTab: "counter",
       pendingUiAction: null,
+      cloudStatus: "local",
       customers: SEED_CUSTOMERS,
       inventory: SEED_INVENTORY,
       suppliers: SEED_SUPPLIERS,
@@ -1190,7 +1193,43 @@ export const useKiranaStore = create<KiranaState>()(
         return incoming.length;
       },
 
-      resetDemoData: () =>
+      hydrateFromCloud: async () => {
+        if (typeof window === "undefined") return;
+        try {
+          set({ cloudStatus: "syncing" });
+          const res = await fetch("/api/store");
+          const data = (await res.json()) as {
+            source?: string;
+            customers?: Customer[];
+            suppliers?: Supplier[];
+            inventory?: InventoryItem[];
+            transactions?: Transaction[];
+          };
+          if (
+            data.source === "supabase" &&
+            data.customers &&
+            data.inventory &&
+            data.suppliers &&
+            data.transactions
+          ) {
+            skipNextCloudSync = true;
+            set({
+              customers: data.customers,
+              suppliers: data.suppliers,
+              inventory: data.inventory,
+              transactions: data.transactions,
+              cloudStatus: "synced",
+            });
+          } else {
+            set({ cloudStatus: "local" });
+          }
+        } catch {
+          set({ cloudStatus: "local" });
+        }
+      },
+
+      resetDemoData: () => {
+        skipNextCloudSync = true;
         set({
           customers: SEED_CUSTOMERS,
           inventory: SEED_INVENTORY,
@@ -1200,7 +1239,16 @@ export const useKiranaStore = create<KiranaState>()(
           toast: null,
           pendingDisambiguation: null,
           pendingNewItem: null,
-        }),
+          pendingNewCustomer: null,
+        });
+        if (typeof window !== "undefined") {
+          fetch("/api/store", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ reset: true }),
+          }).catch(() => {});
+        }
+      },
     }),
     {
       name: "kiranavoice-store-v1",
@@ -1218,3 +1266,43 @@ export const useKiranaStore = create<KiranaState>()(
     }
   )
 );
+
+let skipNextCloudSync = false;
+let cloudSyncTimer: ReturnType<typeof setTimeout> | null = null;
+
+if (typeof window !== "undefined") {
+  useKiranaStore.subscribe((state, prevState) => {
+    const dataChanged =
+      state.customers !== prevState.customers ||
+      state.inventory !== prevState.inventory ||
+      state.suppliers !== prevState.suppliers ||
+      state.transactions !== prevState.transactions;
+    if (!dataChanged) return;
+    if (skipNextCloudSync) {
+      skipNextCloudSync = false;
+      return;
+    }
+    if (cloudSyncTimer) clearTimeout(cloudSyncTimer);
+    cloudSyncTimer = setTimeout(async () => {
+      try {
+        useKiranaStore.setState({ cloudStatus: "syncing" });
+        const res = await fetch("/api/store", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            customers: state.customers,
+            suppliers: state.suppliers,
+            inventory: state.inventory,
+            transactions: state.transactions,
+          }),
+        });
+        const data = (await res.json()) as { ok?: boolean };
+        useKiranaStore.setState({
+          cloudStatus: data.ok ? "synced" : "local",
+        });
+      } catch {
+        useKiranaStore.setState({ cloudStatus: "local" });
+      }
+    }, 500);
+  });
+}

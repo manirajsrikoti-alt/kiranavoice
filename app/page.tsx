@@ -79,8 +79,14 @@ export default function HomePage() {
   const applyClearanceDiscount = useKiranaStore((s) => s.applyClearanceDiscount);
   const addCartTransaction = useKiranaStore((s) => s.addCartTransaction);
   const applyVoiceCommand = useKiranaStore((s) => s.applyVoiceCommand);
+  const hydrateFromCloud = useKiranaStore((s) => s.hydrateFromCloud);
+  const cloudStatus = useKiranaStore((s) => s.cloudStatus);
   const resetDemoData = useKiranaStore((s) => s.resetDemoData);
   const csvInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    hydrateFromCloud();
+  }, [hydrateFromCloud]);
 
   const today = useSyncExternalStore(
     () => () => {},
@@ -331,8 +337,15 @@ export default function HomePage() {
             </div>
             <div className="min-w-0">
               <h1 className="text-sm font-bold leading-tight truncate">{storeName}</h1>
-              <p className="text-[11px] text-emerald-400 font-semibold">
-                KiranaVoice Desktop POS
+              <p className="text-[11px] text-emerald-400 font-semibold flex items-center gap-1.5">
+                <span>Desktop POS</span>
+                <span className="text-[10px] px-1.5 py-0.2 rounded bg-white/10 text-slate-300">
+                  {cloudStatus === "synced"
+                    ? "Supabase Live"
+                    : cloudStatus === "syncing"
+                      ? "Syncing..."
+                      : "Local"}
+                </span>
               </p>
             </div>
           </div>
