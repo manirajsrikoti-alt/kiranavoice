@@ -60,11 +60,16 @@ export interface ActiveQrModal {
   note?: string;
 }
 
+export type AppTab = "counter" | "inventory" | "suppliers" | "reports";
+export type UiVoiceAction = "bill_scan" | "wispr_batch" | "voice_guard" | "export_csv" | null;
+
 interface KiranaState {
   storeName: string;
   upiId: string;
   language: "hi-IN" | "te-IN";
   theme: "light" | "dark";
+  activeTab: AppTab;
+  pendingUiAction: UiVoiceAction;
   customers: Customer[];
   inventory: InventoryItem[];
   suppliers: Supplier[];
@@ -81,6 +86,8 @@ interface KiranaState {
 
   setLanguage: (lang: "hi-IN" | "te-IN") => void;
   toggleTheme: () => void;
+  setActiveTab: (tab: AppTab) => void;
+  clearPendingUiAction: () => void;
   setUpiId: (upiId: string) => void;
   openQrModal: (qr: ActiveQrModal) => void;
   closeQrModal: () => void;
@@ -163,6 +170,8 @@ export const useKiranaStore = create<KiranaState>()(
       upiId: "srilakshmikiranam@upi",
       language: "hi-IN",
       theme: "light",
+      activeTab: "counter",
+      pendingUiAction: null,
       customers: SEED_CUSTOMERS,
       inventory: SEED_INVENTORY,
       suppliers: SEED_SUPPLIERS,
@@ -180,6 +189,8 @@ export const useKiranaStore = create<KiranaState>()(
       setLanguage: (language) => set({ language }),
       toggleTheme: () =>
         set((s) => ({ theme: s.theme === "light" ? "dark" : "light" })),
+      setActiveTab: (activeTab) => set({ activeTab }),
+      clearPendingUiAction: () => set({ pendingUiAction: null }),
       setUpiId: (upiId) => set({ upiId }),
       openQrModal: (activeQr) => set({ activeQr }),
       closeQrModal: () => set({ activeQr: null }),
@@ -609,6 +620,40 @@ export const useKiranaStore = create<KiranaState>()(
           }
           const pct = payload.discountPercent || 20;
           const reply = get().applyClearanceDiscount(sku.skuId, pct);
+          return { spokenReply: reply };
+        }
+
+        if (payload.intent === "NAVIGATE_ACTION") {
+          const act = payload.navigationAction;
+          let reply = payload.spokenReply || "Done.";
+          if (act === "counter" || act === "inventory" || act === "suppliers" || act === "reports") {
+            set({ activeTab: act });
+            reply = payload.spokenReply || (isTe ? `${act} page open chesamu.` : `${act} khol diya hai.`);
+          } else if (act === "night_mode") {
+            set({ theme: "dark" });
+            reply = payload.spokenReply || "Night mode on ho gaya.";
+          } else if (act === "morning_mode") {
+            set({ theme: "light" });
+            reply = payload.spokenReply || "Morning mode on ho gaya.";
+          } else if (act === "lang_te") {
+            set({ language: "te-IN" });
+            reply = "Telangana Telugu mode on chesamu.";
+          } else if (act === "lang_hi") {
+            set({ language: "hi-IN" });
+            reply = "Hinglish mode on ho gaya.";
+          } else if (act === "bill_scan" || act === "wispr_batch" || act === "voice_guard" || act === "export_csv") {
+            set({ pendingUiAction: act });
+            reply = payload.spokenReply || `${act.replace("_", " ")} khol diya hai.`;
+          }
+          set({
+            toast: {
+              id: crypto.randomUUID(),
+              title: "Voice Action",
+              subtitle: reply,
+              spokenReply: reply,
+              canUndo: false,
+            },
+          });
           return { spokenReply: reply };
         }
 

@@ -27,6 +27,7 @@ import {
   matchAuthorizedSpeaker,
   resampleTo16k,
 } from "@/lib/voiceprint";
+import { CameraCapture } from "./CameraCapture";
 
 export async function speakIndianReply(
   text: string,
@@ -102,6 +103,7 @@ export function VoiceBar() {
   const removeVoiceProfile = useKiranaStore((s) => s.removeVoiceProfile);
   const setVoiceGuardEnabled = useKiranaStore((s) => s.setVoiceGuardEnabled);
   const setWakeWordEnabled = useKiranaStore((s) => s.setWakeWordEnabled);
+  const clearPendingUiAction = useKiranaStore((s) => s.clearPendingUiAction);
 
   function buildStoreContext() {
     const custNames = customers.map((c) => c.name).join(", ");
@@ -199,6 +201,16 @@ export function VoiceBar() {
     setSpeakerBadge(options?.matchedSpeaker || null);
 
     const result = applyVoiceCommand(data.parsed);
+    if (data.parsed.intent === "NAVIGATE_ACTION") {
+      const act = data.parsed.navigationAction;
+      if (act === "bill_scan" || act === "wispr_batch" || act === "voice_guard") {
+        setShowDrawer(true);
+        setDrawerTab(
+          act === "bill_scan" ? "bill" : act === "wispr_batch" ? "batch" : "guard"
+        );
+        clearPendingUiAction();
+      }
+    }
     await speakIndianReply(result.spokenReply, mutedRef.current, languageRef.current);
   }
 
@@ -247,10 +259,10 @@ export function VoiceBar() {
         baseAssetPath: "/vad/",
         onnxWASMBasePath: "/vad/",
         model: "v5",
-        positiveSpeechThreshold: 0.8,
-        negativeSpeechThreshold: 0.45,
-        redemptionMs: 850,
-        minSpeechMs: 450,
+        positiveSpeechThreshold: 0.55,
+        negativeSpeechThreshold: 0.35,
+        redemptionMs: 750,
+        minSpeechMs: 250,
         onSpeechStart: () => {
           setVadSpeaking(true);
         },
@@ -261,10 +273,10 @@ export function VoiceBar() {
           setVadSpeaking(false);
           if (vadBusyRef.current || !vadActiveRef.current) return;
 
-          // Layer 1: Near-field loudness gate to reject distant murmurs
+          // Layer 1: Near-field loudness gate to reject very faint murmurs
           const rms = computeRmsEnergy(audio);
-          if (rms < 0.015) {
-            setErrorMsg("Ignored quiet background murmur");
+          if (rms < 0.006) {
+            setErrorMsg("Too quiet — speak a little closer to mic");
             return;
           }
 
@@ -712,14 +724,15 @@ export function VoiceBar() {
             {drawerTab === "bill" && (
               <form onSubmit={handleBillScan} className="space-y-2.5">
                 <p className="text-xs text-slate-600">
-                  Upload or snap a wholesale *parchi* / invoice photo—Nova Vision extracts all items, cost &amp; MRP into stock.
+                  Snap a photo with your camera or upload a wholesale *parchi*—Nova Vision extracts all items, cost &amp; MRP into stock.
                 </p>
+                <CameraCapture onCapture={(file) => setBillFile(file)} />
                 <input
                   type="file"
                   accept="image/*"
                   capture="environment"
                   onChange={(e) => setBillFile(e.target.files?.[0] || null)}
-                  className="w-full text-xs text-slate-700 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-900 file:text-white file:font-semibold"
+                  className="w-full text-xs text-slate-700 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-100 file:text-slate-800 file:font-semibold"
                 />
                 <input
                   type="text"

@@ -40,9 +40,34 @@ Rules:
    - QUERY_BRIEFING: Asking for morning/closing shop briefing ("aaj ka briefing sunao", "subah ka summary batao", "ivala morning report cheppu").
    - SHOW_QR: Asking to show UPI QR or bill for a customer or amount ("Ramesh Sharma ka QR dikhao", "250 rupaye ka QR dikhao", "Lakshmi Garu QR chupinchu").
    - APPLY_DISCOUNT: Applying clearance discount on an expiring item ("Bread par 20% discount laga do", "Amul butter pe 15 percent off karo"). Set discountPercent and items[0].name.
+   - NAVIGATE_ACTION: User asks to open a page/tab, switch theme/language, or trigger a UI tool ("take me to inventory", "open reports", "show suppliers", "go back to counter", "switch to night mode", "morning mode", "switch to telugu", "open bill scan", "open wispr batch", "export csv"). Set navigationAction accordingly.
 4. If the transcript is ambiguous (e.g. unclear number/item in an actual shop command), set needsClarification=true and ask a short question in the active language.
 5. If the transcript is background customer chatter, murmuring, or casual talk with NO clear kirana sale, udhaar, payment, stock purchase, expense, or store query, set intent="UNKNOWN", needsClarification=false, and spokenReply="".
 6. Write spokenReply in natural Telangana Tenglish if active language is te-IN (or if the user spoke Telugu), otherwise in natural Hinglish.`;
+
+const SARVAM_KEYTERMS = [
+  "udhaar",
+  "khata",
+  "chini",
+  "sakkara",
+  "panchadara",
+  "noone",
+  "biyyam",
+  "pappu",
+  "galla",
+  "raasko",
+  "Ramesh",
+  "Lakshmi",
+  "Gupta Traders",
+  "Amul butter",
+  "inventory",
+  "suppliers",
+  "reports",
+  "counter",
+  "bill scan",
+  "night mode",
+  "morning mode",
+];
 
 async function transcribeWithSarvam(
   audioFile: File,
@@ -51,34 +76,39 @@ async function transcribeWithSarvam(
   const sarvamKey = process.env.SARVAM_API_KEY;
   if (!sarvamKey) return null;
 
-  try {
-    const sarvamForm = new FormData();
-    sarvamForm.append("file", audioFile, audioFile.name || "voice.wav");
-    sarvamForm.append("model", "saaras:v3");
-    sarvamForm.append("mode", "codemix");
-    sarvamForm.append("language_code", activeLanguage);
+  for (const useV4 of [true, false]) {
+    try {
+      const sarvamForm = new FormData();
+      sarvamForm.append("file", audioFile, audioFile.name || "voice.wav");
+      sarvamForm.append("model", useV4 ? "saaras:v4" : "saaras:v3");
+      sarvamForm.append("mode", "codemix");
+      sarvamForm.append("language_code", activeLanguage);
+      if (useV4) {
+        sarvamForm.append("keyterms", JSON.stringify(SARVAM_KEYTERMS));
+      }
 
-    const res = await fetch("https://api.sarvam.ai/speech-to-text", {
-      method: "POST",
-      headers: {
-        "api-subscription-key": sarvamKey,
-      },
-      body: sarvamForm,
-      signal: AbortSignal.timeout(12000),
-    });
+      const res = await fetch("https://api.sarvam.ai/speech-to-text", {
+        method: "POST",
+        headers: {
+          "api-subscription-key": sarvamKey,
+        },
+        body: sarvamForm,
+        signal: AbortSignal.timeout(12000),
+      });
 
-    if (!res.ok) {
-      console.warn(`Sarvam STT HTTP ${res.status}, falling back to Groq`);
-      return null;
+      if (!res.ok) {
+        console.warn(`Sarvam STT (${useV4 ? "v4" : "v3"}) HTTP ${res.status}`);
+        continue;
+      }
+
+      const data = (await res.json()) as { transcript?: string };
+      const text = data.transcript?.trim() || "";
+      if (text) return text;
+    } catch (err) {
+      console.warn(`Sarvam STT (${useV4 ? "v4" : "v3"}) failed:`, err);
     }
-
-    const data = (await res.json()) as { transcript?: string };
-    const text = data.transcript?.trim() || "";
-    return text || null;
-  } catch (err) {
-    console.warn("Sarvam STT failed, falling back to Groq:", err);
-    return null;
   }
+  return null;
 }
 
 async function transcribeWithGroq(

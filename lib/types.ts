@@ -75,6 +75,7 @@ export const VoiceIntentSchema = z.enum([
   "QUERY_BRIEFING",
   "SHOW_QR",
   "APPLY_DISCOUNT",
+  "NAVIGATE_ACTION",
   "UNKNOWN",
 ]);
 
@@ -99,6 +100,23 @@ export const VoiceCommandSchema = z.object({
   items: z.array(VoiceItemSchema).default([]),
   amount: z.number().nonnegative().optional().describe("Direct rupee amount for payment, expense, or QR"),
   discountPercent: z.number().min(1).max(90).optional().describe("Discount percentage if applying clearance discount"),
+  navigationAction: z
+    .enum([
+      "counter",
+      "inventory",
+      "suppliers",
+      "reports",
+      "night_mode",
+      "morning_mode",
+      "lang_te",
+      "lang_hi",
+      "bill_scan",
+      "wispr_batch",
+      "voice_guard",
+      "export_csv",
+    ])
+    .optional()
+    .describe("App navigation or UI action if user asks to open a page, switch theme/language, or export"),
   paymentMode: z.enum(["CASH", "UPI"]).optional(),
   note: z.string().optional().describe("Reason for expense or extra note"),
   spokenReply: z.string().describe("Short, natural Hinglish confirmation or answer to speak back via TTS"),
