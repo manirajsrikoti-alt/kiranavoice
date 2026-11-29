@@ -32,7 +32,8 @@ export async function POST(req: NextRequest) {
         target_language_code: languageCode,
         speaker: "shubh",
         model: "bulbul:v3",
-        pace: 1.05,
+        pace: 1.12,
+        output_audio_codec: "mp3",
       }),
       signal: AbortSignal.timeout(8000),
     });
@@ -53,7 +54,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    return NextResponse.json({ audioBase64 });
+    return NextResponse.json({ audioBase64, mimeType: "audio/mpeg" });
   } catch {
     return NextResponse.json({ fallback: true }, { status: 200 });
   }

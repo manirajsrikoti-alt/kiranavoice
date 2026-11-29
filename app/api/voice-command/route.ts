@@ -3,7 +3,7 @@ import Groq from "groq-sdk";
 import { generateText, Output } from "ai";
 import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
 import { fromNodeProviderChain } from "@aws-sdk/credential-providers";
-import { VoiceCommandSchema } from "@/lib/types";
+import { VoiceCommandPayload, VoiceCommandSchema } from "@/lib/types";
 
 export const maxDuration = 30;
 
@@ -149,6 +149,194 @@ async function transcribeWithGroq(
   return { transcript, lowAsrConfidence };
 }
 
+function tryFastNavParse(
+  transcript: string,
+  activeLanguage: "hi-IN" | "te-IN"
+): VoiceCommandPayload | null {
+  const t = transcript.toLowerCase().trim();
+  const isTe = activeLanguage === "te-IN";
+
+  // Only match clear navigation/UI commands without numbers/items so billing sentences still hit NLU
+  const hasDigits = /\d/.test(t);
+  if (hasDigits) return null;
+
+  const navMap: Array<{
+    patterns: string[];
+    action: NonNullable<VoiceCommandPayload["navigationAction"]>;
+    replyHi: string;
+    replyTe: string;
+  }> = [
+    {
+      patterns: ["inventory", "stock list", "stock page"],
+      action: "inventory",
+      replyHi: "Inventory khol diya hai.",
+      replyTe: "Inventory open chesamu.",
+    },
+    {
+      patterns: ["quick pos", "pos billing", "open pos", "billing pad", "open billing"],
+      action: "pos",
+      replyHi: "Quick POS Billing khol diya hai.",
+      replyTe: "Quick POS Billing open chesamu.",
+    },
+    {
+      patterns: ["supplier", "suppliers", "wholesaler"],
+      action: "suppliers",
+      replyHi: "Suppliers khol diya hai.",
+      replyTe: "Suppliers open chesamu.",
+    },
+    {
+      patterns: ["report", "reports", "analytics", "power bi", "charts"],
+      action: "reports",
+      replyHi: "Reports khol diya hai.",
+      replyTe: "Reports open chesamu.",
+    },
+    {
+      patterns: ["counter", "home page", "khata page", "main page"],
+      action: "counter",
+      replyHi: "Counter khol diya hai.",
+      replyTe: "Counter open chesamu.",
+    },
+    {
+      patterns: ["night mode", "dark mode"],
+      action: "night_mode",
+      replyHi: "Night mode on ho gaya.",
+      replyTe: "Night mode on chesamu.",
+    },
+    {
+      patterns: ["morning mode", "light mode", "day mode"],
+      action: "morning_mode",
+      replyHi: "Morning mode on ho gaya.",
+      replyTe: "Morning mode on chesamu.",
+    },
+    {
+      patterns: ["switch to telugu", "telugu mode"],
+      action: "lang_te",
+      replyHi: "Telangana Telugu mode on chesamu.",
+      replyTe: "Telangana Telugu mode on chesamu.",
+    },
+    {
+      patterns: ["switch to hinglish", "switch to hindi", "hindi mode", "hinglish mode"],
+      action: "lang_hi",
+      replyHi: "Hinglish mode on ho gaya.",
+      replyTe: "Hinglish mode on ho gaya.",
+    },
+    {
+      patterns: ["bill scan", "scan bill", "camera bill"],
+      action: "bill_scan",
+      replyHi: "Bill scan khol diya hai.",
+      replyTe: "Bill scan open chesamu.",
+    },
+    {
+      patterns: ["wispr batch", "batch note"],
+      action: "wispr_batch",
+      replyHi: "Wispr batch khol diya hai.",
+      replyTe: "Wispr batch open chesamu.",
+    },
+    {
+      patterns: ["voice guard", "voiceprint"],
+      action: "voice_guard",
+      replyHi: "Voice guard khol diya hai.",
+      replyTe: "Voice guard open chesamu.",
+    },
+    {
+      patterns: ["export csv", "download csv"],
+      action: "export_csv",
+      replyHi: "Inventory CSV download ho rahi hai.",
+      replyTe: "Inventory CSV download avutundi.",
+    },
+  ];
+
+  const isNavPhrase =
+    /\b(open|go to|take me|show|switch|kholo|khol|dikhao|jao|vellu|chupinchu|export|download|mode)\b/.test(
+      t
+    ) || t.split(/\s+/).length <= 3;
+
+  if (isNavPhrase) {
+    for (const entry of navMap) {
+      if (entry.patterns.some((p) => t.includes(p))) {
+        return {
+          intent: "NAVIGATE_ACTION",
+          confidence: 0.98,
+          needsClarification: false,
+          items: [],
+          navigationAction: entry.action,
+          spokenReply: isTe ? entry.replyTe : entry.replyHi,
+        };
+      }
+    }
+  }
+
+  if (/\b(briefing|morning report|subah ka summary)\b/.test(t)) {
+    return {
+      intent: "QUERY_BRIEFING",
+      confidence: 0.96,
+      needsClarification: false,
+      items: [],
+      spokenReply: "",
+    };
+  }
+
+  return null;
+}
+
+async function parseWithGroqFast(
+  promptText: string
+): Promise<VoiceCommandPayload | null> {
+  const groqKey = process.env.GROQ_API_KEY;
+  if (!groqKey) return null;
+
+  try {
+    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${groqKey}`,
+      },
+      body: JSON.stringify({
+        model: "openai/gpt-oss-20b",
+        temperature: 0,
+        reasoning_effort: "low",
+        response_format: { type: "json_object" },
+        messages: [
+          {
+            role: "system",
+            content: `${SYSTEM_PROMPT}\n\nRespond ONLY with valid JSON matching these keys:
+{
+  "intent": "SALE_UDHAAR"|"SALE_CASH"|"SALE_UPI"|"PAYMENT_RECEIVED"|"PURCHASE_STOCK"|"EXPENSE"|"QUERY_SUPPLIER"|"QUERY_CUSTOMER_UDHAAR"|"QUERY_ANALYTICS"|"QUERY_BRIEFING"|"SHOW_QR"|"APPLY_DISCOUNT"|"NAVIGATE_ACTION"|"UNKNOWN",
+  "confidence": number (0-1),
+  "needsClarification": boolean,
+  "clarificationQuestion"?: string,
+  "customerName"?: string,
+  "supplierName"?: string,
+  "items": [{"name": string, "qty": number, "unit": string, "costPrice"?: number, "mrp"?: number, "sellingPrice"?: number, "expiryDate"?: string, "bulkPackSizeKg"?: number}],
+  "amount"?: number,
+  "discountPercent"?: number,
+  "navigationAction"?: "counter"|"pos"|"inventory"|"suppliers"|"reports"|"night_mode"|"morning_mode"|"lang_te"|"lang_hi"|"bill_scan"|"wispr_batch"|"voice_guard"|"export_csv",
+  "paymentMode"?: "CASH"|"UPI",
+  "note"?: string,
+  "spokenReply": string
+}`,
+          },
+          { role: "user", content: promptText },
+        ],
+      }),
+      signal: AbortSignal.timeout(5000),
+    });
+
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    const raw = data.choices?.[0]?.message?.content;
+    if (!raw) return null;
+    const parsedJson = JSON.parse(raw);
+    const validated = VoiceCommandSchema.safeParse(parsedJson);
+    return validated.success ? validated.data : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
     const contentType = req.headers.get("content-type") || "";
@@ -208,20 +396,43 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const fastResult = tryFastNavParse(transcript, activeLanguage);
+    if (fastResult) {
+      return NextResponse.json({
+        transcript,
+        asrEngine,
+        nluEngine: "fast-local",
+        parsed: fastResult,
+      });
+    }
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const fullPrompt = `Current date: ${todayStr}\nActive language mode: ${activeLanguage}\nLow ASR confidence flag: ${lowAsrConfidence}\n${contextHint ? `Store catalog & customers:\n${contextHint}\n` : ""}Transcript: "${transcript}"`;
+
+    const groqParsed = await parseWithGroqFast(fullPrompt);
+    if (groqParsed) {
+      return NextResponse.json({
+        transcript,
+        asrEngine,
+        nluEngine: "groq-fast",
+        parsed: groqParsed,
+      });
+    }
+
     const modelId =
       process.env.BEDROCK_MODEL_ID || "us.amazon.nova-lite-v1:0";
-    const todayStr = new Date().toISOString().slice(0, 10);
 
     const { output } = await generateText({
       model: bedrock(modelId),
       output: Output.object({ schema: VoiceCommandSchema }),
       system: SYSTEM_PROMPT,
-      prompt: `Current date: ${todayStr}\nActive language mode: ${activeLanguage}\nLow ASR confidence flag: ${lowAsrConfidence}\n${contextHint ? `Store catalog & customers:\n${contextHint}\n` : ""}Transcript: "${transcript}"`,
+      prompt: fullPrompt,
     });
 
     return NextResponse.json({
       transcript,
       asrEngine,
+      nluEngine: "bedrock",
       parsed: output,
     });
   } catch (err) {

@@ -29,36 +29,82 @@ import {
 } from "@/lib/voiceprint";
 import { CameraCapture } from "./CameraCapture";
 
+const ttsAudioCache = new Map<string, string>();
+
+function playAckChime() {
+  if (typeof window === "undefined") return;
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(1174, ctx.currentTime + 0.06);
+    gain.gain.setValueAtTime(0.06, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.09);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.09);
+    setTimeout(() => ctx.close().catch(() => {}), 150);
+  } catch {
+    // Ignore audio context restriction
+  }
+}
+
 export async function speakIndianReply(
   text: string,
   muted: boolean,
   languageCode: "hi-IN" | "te-IN" = "hi-IN"
 ): Promise<void> {
   if (muted || !text.trim()) return;
+  playAckChime();
+  const cacheKey = `${languageCode}:${text.trim()}`;
+
+  const playDataUrl = (dataUrl: string) =>
+    new Promise<void>((resolve) => {
+      const audio = new Audio(dataUrl);
+      const timer = setTimeout(resolve, 15000);
+      audio.onended = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      audio.onerror = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      audio.play().catch(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+
+  const cached = ttsAudioCache.get(cacheKey);
+  if (cached) {
+    await playDataUrl(cached);
+    return;
+  }
+
   try {
     const res = await fetch("/api/tts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text, languageCode }),
     });
-    const data = (await res.json()) as { audioBase64?: string; fallback?: boolean };
+    const data = (await res.json()) as {
+      audioBase64?: string;
+      mimeType?: string;
+      fallback?: boolean;
+    };
     if (data.audioBase64) {
-      await new Promise<void>((resolve) => {
-        const audio = new Audio(`data:audio/wav;base64,${data.audioBase64}`);
-        const timer = setTimeout(resolve, 15000);
-        audio.onended = () => {
-          clearTimeout(timer);
-          resolve();
-        };
-        audio.onerror = () => {
-          clearTimeout(timer);
-          resolve();
-        };
-        audio.play().catch(() => {
-          clearTimeout(timer);
-          resolve();
-        });
-      });
+      const mime = data.mimeType || "audio/mpeg";
+      const dataUrl = `data:${mime};base64,${data.audioBase64}`;
+      if (ttsAudioCache.size < 60) {
+        ttsAudioCache.set(cacheKey, dataUrl);
+      }
+      await playDataUrl(dataUrl);
       return;
     }
   } catch {
@@ -261,7 +307,7 @@ export function VoiceBar() {
         model: "v5",
         positiveSpeechThreshold: 0.55,
         negativeSpeechThreshold: 0.35,
-        redemptionMs: 750,
+        redemptionMs: 600,
         minSpeechMs: 250,
         onSpeechStart: () => {
           setVadSpeaking(true);
