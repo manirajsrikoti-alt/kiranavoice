@@ -2,19 +2,46 @@ import { NextRequest, NextResponse } from "next/server";
 
 export const maxDuration = 30;
 
-interface OverpassElement {
-  id: number;
-  tags?: {
-    name?: string;
+interface NominatimPlace {
+  place_id: number;
+  name?: string;
+  display_name: string;
+  class?: string;
+  type?: string;
+  address?: {
+    suburb?: string;
+    neighbourhood?: string;
+    city?: string;
+    town?: string;
+    state_district?: string;
+  };
+  extratags?: {
     phone?: string;
     "contact:phone"?: string;
     "contact:mobile"?: string;
-    "addr:street"?: string;
-    "addr:suburb"?: string;
-    "addr:city"?: string;
-    shop?: string;
-    amenity?: string;
   };
+}
+
+const EXCLUDED_TYPES = new Set([
+  "bus_stop",
+  "station",
+  "jewelry",
+  "clothes",
+  "electronics",
+  "hardware",
+  "atm",
+]);
+
+async function searchOsm(q: string): Promise<NominatimPlace[]> {
+  const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&extratags=1&limit=10&countrycodes=in&q=${encodeURIComponent(q)}`;
+  const res = await fetch(url, {
+    headers: {
+      "User-Agent": "KiranaVoice-Hackathon/1.0 (contact@kiranavoice.app)",
+    },
+    signal: AbortSignal.timeout(6000),
+  });
+  if (!res.ok) return [];
+  return (await res.json()) as NominatimPlace[];
 }
 
 export async function GET(req: NextRequest) {
@@ -22,111 +49,59 @@ export async function GET(req: NextRequest) {
     const city = req.nextUrl.searchParams.get("city")?.trim() || "Hyderabad";
     const query = req.nextUrl.searchParams.get("q")?.trim() || "";
 
-    // 1. Geocode the Indian city/town via OpenStreetMap Nominatim
-    const nomRes = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=${encodeURIComponent(city)}`,
-      {
-        headers: {
-          "User-Agent": "KiranaVoice-Hackathon/1.0 (contact@kiranavoice.app)",
-        },
-        signal: AbortSignal.timeout(7000),
-      }
-    );
+    const searchQueries = [
+      `wholesale ${city}`,
+      query && !query.toLowerCase().includes("kirana")
+        ? `${query} wholesale ${city}`
+        : `supermarket ${city}`,
+    ];
 
-    if (!nomRes.ok) {
-      return NextResponse.json({
-        city,
-        results: [],
-        error: "Location lookup busy. Try IndiaMART / TradeIndia links below.",
-      });
-    }
-
-    const places = (await nomRes.json()) as Array<{
-      lat: string;
-      lon: string;
-      display_name: string;
-    }>;
-
-    if (!places.length) {
-      return NextResponse.json({
-        city,
-        results: [],
-        error: `Could not locate "${city}" in India.`,
-      });
-    }
-
-    const { lat, lon, display_name } = places[0];
-
-    // 2. Query Overpass API within 8km radius for wholesale / cash-and-carry / markets
-    const overpassQuery = `
-      [out:json][timeout:10];
-      (
-        node["shop"~"wholesale|supermarket|general|department_store"](around:8000,${lat},${lon});
-        way["shop"~"wholesale|supermarket"](around:8000,${lat},${lon});
-        node["amenity"="marketplace"](around:8000,${lat},${lon});
-      );
-      out body 25;
-    `;
-
-    const overRes = await fetch("https://overpass-api.de/api/interpreter", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        "User-Agent": "KiranaVoice-Hackathon/1.0",
-      },
-      body: `data=${encodeURIComponent(overpassQuery)}`,
-      signal: AbortSignal.timeout(10000),
-    });
-
-    if (!overRes.ok) {
-      return NextResponse.json({
-        city: display_name,
-        results: [],
-        error: "Overpass directory busy. Use IndiaMART search link below.",
-      });
-    }
-
-    const data = (await overRes.json()) as { elements?: OverpassElement[] };
+    const batches = await Promise.all(searchQueries.map(searchOsm));
+    const combined = batches.flat();
     const seen = new Set<string>();
-    const results = (data.elements || [])
-      .filter((el) => el.tags?.name)
-      .map((el) => {
-        const tags = el.tags!;
-        const phoneRaw =
-          tags.phone || tags["contact:phone"] || tags["contact:mobile"] || "";
-        const area = [tags["addr:suburb"], tags["addr:street"], tags["addr:city"]]
-          .filter(Boolean)
-          .join(", ");
-        return {
-          id: String(el.id),
-          name: tags.name!,
-          category: tags.shop || tags.amenity || "wholesale",
-          phone: phoneRaw.replace(/[^\d+]/g, ""),
-          area: area || city,
-        };
-      })
-      .filter((item) => {
-        const key = item.name.toLowerCase();
+
+    const results = combined
+      .filter((p) => {
+        if (EXCLUDED_TYPES.has(p.type || "")) return false;
+        const name = (p.name || p.display_name.split(",")[0] || "").trim();
+        if (!name || name.length < 3) return false;
+        if (name.toLowerCase() === "wholesale market") return false;
+        const key = name.toLowerCase();
         if (seen.has(key)) return false;
         seen.add(key);
-        if (query) {
-          return (
-            key.includes(query.toLowerCase()) ||
-            item.category.includes(query.toLowerCase())
-          );
-        }
-        return true;
+        return p.class === "shop" || p.class === "amenity" || /wholesale|mart|traders|store|bazaar/i.test(name);
+      })
+      .map((p) => {
+        const name = (p.name || p.display_name.split(",")[0]).trim();
+        const phoneRaw =
+          p.extratags?.phone ||
+          p.extratags?.["contact:phone"] ||
+          p.extratags?.["contact:mobile"] ||
+          "";
+        const area =
+          p.address?.suburb ||
+          p.address?.neighbourhood ||
+          p.address?.city ||
+          p.address?.town ||
+          city;
+        return {
+          id: String(p.place_id),
+          name,
+          category: p.type || p.class || "wholesale",
+          phone: phoneRaw.replace(/[^\d+]/g, ""),
+          area,
+        };
       })
       .slice(0, 10);
 
     return NextResponse.json({
-      city: display_name,
+      city,
       results,
     });
   } catch {
     return NextResponse.json({
       results: [],
-      error: "Live directory timed out. Use IndiaMART / TradeIndia links below.",
+      error: "Live directory busy. Use IndiaMART / TradeIndia links below.",
     });
   }
 }
