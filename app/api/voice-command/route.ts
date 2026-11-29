@@ -1,0 +1,200 @@
+import { NextRequest, NextResponse } from "next/server";
+import Groq from "groq-sdk";
+import { generateText, Output } from "ai";
+import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
+import { fromNodeProviderChain } from "@aws-sdk/credential-providers";
+import { VoiceCommandSchema } from "@/lib/types";
+
+export const maxDuration = 30;
+
+const bedrock = createAmazonBedrock({
+  region: process.env.AWS_REGION || "us-east-1",
+  credentialProvider: fromNodeProviderChain(),
+});
+
+const WHISPER_PROMPT =
+  "udhaar, khata, chini, shakkar, sakkara, panchadara, tel, noone, nune, biyyam, kandi pappu, paalu, pindi, peti, galla, MRP, Amul butter, Parle-G, Aashirvaad atta, Sona Masoori rice, paav, paavu, aadha, ara, sawa, dedh, okaatinnara, dhai, rendunnara, oka, rendu, moodu, kilo, litre, rupaye, rupayalu, jama, baki, baaki, raasko, veyyi, ichindu, ichindi, kattindu, samanlu, kiranam, lekkalu, Gupta Traders, Sri Balaji";
+
+const SYSTEM_PROMPT = `You are KiranaVoice NLU, an expert Indian kirana store counter assistant.
+Convert noisy code-mixed Hinglish, Telangana Telugu (Tenglish + Deccani), or Indian-English shopkeeper speech into structured JSON.
+
+Rules:
+1. Indian & Telangana fractional numbers:
+   - Hindi: paav=0.25, aadha=0.5, sawa=1.25, dedh=1.5, dhai=2.5.
+   - Telangana Telugu: paavu=0.25, ara/ardha=0.5, oka/okati=1, okaatinnara=1.5, rendu=2, rendunnara=2.5, moodu=3, nalugu=4, aidu=5.
+2. Telangana / Deccani Kirana terms:
+   - sakkara/panchadara = Sugar, noone/nune = Cooking Oil, biyyam = Rice, kandi pappu/pappu = Toor Dal, pindi = Atta, paalu = Milk.
+   - "khata lo raasko / veyyi / rayi" or "baaki/appu" = SALE_UDHAAR.
+   - "dabbulu ichindu / ichindi / kattindu / jama chesindu" = PAYMENT_RECEIVED.
+   - "baaki entha?" = QUERY_CUSTOMER_UDHAAR.
+   - "lekkalu / galla entha / ivala hisab" = QUERY_ANALYTICS.
+3. Intents:
+   - SALE_UDHAAR: Customer buying on credit ("Ramesh ke khate mein 2 kilo chini likh do", "Lakshmi Garu khata lo rendu kilo sakkara raasko").
+   - SALE_CASH / SALE_UPI: Immediate cash or UPI sale.
+   - PAYMENT_RECEIVED: Customer paying back udhaar ("Lakshmi Garu ne 500 rupaye UPI se jama kiye", "Ramesh 500 rupayalu kattindu").
+   - PURCHASE_STOCK: Wholesale delivery from supplier ("Gupta Traders se 20 Amul butter aaya, cost 48, MRP 56, expiry 20 December"). Convert spoken dates to YYYY-MM-DD assuming the current date's year unless past, then next year. If bulk sack/peti weight is spoken ("1 peti 50 kilo chawal cost 2200"), set qty=1, bulkPackSizeKg=50, costPrice=2200.
+   - EXPENSE: Money taken out of cash box ("Galla se 200 rupaye chai-paani ke nikale").
+   - QUERY_SUPPLIER: Asking last supplier or rate ("Chini ka last supplier aur rate kya tha?").
+   - QUERY_CUSTOMER_UDHAAR: Asking customer balance ("Ramesh ka total kitna hua?", "Ramesh baaki entha?").
+   - QUERY_ANALYTICS: Asking daily galla/hisab/profit ("aaj ka hisab batao", "Ivala galla lekkalu entha?").
+4. If the transcript is ambiguous (e.g. unclear number/item in an actual shop command), set needsClarification=true and ask a short question in the active language.
+5. If the transcript is background customer chatter, murmuring, or casual talk with NO clear kirana sale, udhaar, payment, stock purchase, expense, or store query, set intent="UNKNOWN", needsClarification=false, and spokenReply="".
+6. Write spokenReply in natural Telangana Tenglish if active language is te-IN (or if the user spoke Telugu), otherwise in natural Hinglish.`;
+
+async function transcribeWithSarvam(
+  audioFile: File,
+  activeLanguage: "hi-IN" | "te-IN"
+): Promise<string | null> {
+  const sarvamKey = process.env.SARVAM_API_KEY;
+  if (!sarvamKey) return null;
+
+  try {
+    const sarvamForm = new FormData();
+    sarvamForm.append("file", audioFile, audioFile.name || "voice.wav");
+    sarvamForm.append("model", "saaras:v3");
+    sarvamForm.append("mode", "codemix");
+    sarvamForm.append("language_code", activeLanguage);
+
+    const res = await fetch("https://api.sarvam.ai/speech-to-text", {
+      method: "POST",
+      headers: {
+        "api-subscription-key": sarvamKey,
+      },
+      body: sarvamForm,
+      signal: AbortSignal.timeout(12000),
+    });
+
+    if (!res.ok) {
+      console.warn(`Sarvam STT HTTP ${res.status}, falling back to Groq`);
+      return null;
+    }
+
+    const data = (await res.json()) as { transcript?: string };
+    const text = data.transcript?.trim() || "";
+    return text || null;
+  } catch (err) {
+    console.warn("Sarvam STT failed, falling back to Groq:", err);
+    return null;
+  }
+}
+
+async function transcribeWithGroq(
+  audioFile: File,
+  activeLanguage: "hi-IN" | "te-IN"
+): Promise<{ transcript: string; lowAsrConfidence: boolean }> {
+  const groqKey = process.env.GROQ_API_KEY;
+  if (!groqKey) {
+    throw new Error("Neither SARVAM_API_KEY nor GROQ_API_KEY succeeded");
+  }
+
+  const groq = new Groq({ apiKey: groqKey });
+  const transcription = await groq.audio.transcriptions.create({
+    file: audioFile,
+    model: "whisper-large-v3",
+    language: activeLanguage === "te-IN" ? "te" : "hi",
+    temperature: 0,
+    response_format: "verbose_json",
+    prompt: WHISPER_PROMPT,
+  });
+
+  const transcript = transcription.text?.trim() || "";
+  let lowAsrConfidence = false;
+  const segments = (
+    transcription as unknown as {
+      segments?: Array<{ avg_logprob?: number; no_speech_prob?: number }>;
+    }
+  ).segments;
+  if (segments && segments.length > 0) {
+    const avgLogProb =
+      segments.reduce((s, seg) => s + (seg.avg_logprob ?? 0), 0) /
+      segments.length;
+    if (avgLogProb < -1.1) {
+      lowAsrConfidence = true;
+    }
+  }
+
+  return { transcript, lowAsrConfidence };
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const contentType = req.headers.get("content-type") || "";
+    let transcript = "";
+    let lowAsrConfidence = false;
+    let activeLanguage: "hi-IN" | "te-IN" = "hi-IN";
+    let contextHint = "";
+    let asrEngine: "sarvam" | "groq" | "text" = "text";
+
+    if (contentType.includes("multipart/form-data")) {
+      const formData = await req.formData();
+      const langField = formData.get("language");
+      if (typeof langField === "string" && (langField === "te-IN" || langField === "hi-IN")) {
+        activeLanguage = langField;
+      }
+      const ctxField = formData.get("context");
+      if (typeof ctxField === "string") {
+        contextHint = ctxField;
+      }
+      const audioFile = formData.get("audio");
+      if (!(audioFile instanceof File)) {
+        return NextResponse.json(
+          { error: "Missing audio file" },
+          { status: 400 }
+        );
+      }
+
+      const sarvamTranscript = await transcribeWithSarvam(audioFile, activeLanguage);
+      if (sarvamTranscript) {
+        transcript = sarvamTranscript;
+        asrEngine = "sarvam";
+      } else {
+        const groqResult = await transcribeWithGroq(audioFile, activeLanguage);
+        transcript = groqResult.transcript;
+        lowAsrConfidence = groqResult.lowAsrConfidence;
+        asrEngine = "groq";
+      }
+    } else {
+      const body = (await req.json()) as {
+        text?: string;
+        language?: string;
+        context?: string;
+      };
+      transcript = body.text?.trim() || "";
+      if (body.language === "te-IN" || body.language === "hi-IN") {
+        activeLanguage = body.language;
+      }
+      if (typeof body.context === "string") {
+        contextHint = body.context;
+      }
+    }
+
+    if (!transcript) {
+      return NextResponse.json(
+        { error: "Empty speech transcript. Please try speaking again." },
+        { status: 400 }
+      );
+    }
+
+    const modelId =
+      process.env.BEDROCK_MODEL_ID || "us.amazon.nova-lite-v1:0";
+    const todayStr = new Date().toISOString().slice(0, 10);
+
+    const { output } = await generateText({
+      model: bedrock(modelId),
+      output: Output.object({ schema: VoiceCommandSchema }),
+      system: SYSTEM_PROMPT,
+      prompt: `Current date: ${todayStr}\nActive language mode: ${activeLanguage}\nLow ASR confidence flag: ${lowAsrConfidence}\n${contextHint ? `Store catalog & customers:\n${contextHint}\n` : ""}Transcript: "${transcript}"`,
+    });
+
+    return NextResponse.json({
+      transcript,
+      asrEngine,
+      parsed: output,
+    });
+  } catch (err) {
+    console.error("voice-command error:", err);
+    const message =
+      err instanceof Error ? err.message : "Failed to process voice command";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
