@@ -778,12 +778,12 @@ export function VoiceBar() {
           </div>
         )}
 
-        <div className="rounded-2xl bg-slate-900 text-white px-3 py-2.5 shadow-2xl flex items-center justify-between gap-2">
+        <div className="rounded-2xl bg-slate-950/95 backdrop-blur-xl border border-white/10 text-white px-3 py-2.5 shadow-[0_12px_36px_rgba(2,6,23,0.45)] flex items-center justify-between gap-2">
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => setShowDrawer((v) => !v)}
-              className="flex flex-col items-center gap-0.5 text-slate-300 hover:text-white px-2 py-1 rounded-xl"
+              className="flex flex-col items-center gap-0.5 text-slate-300 hover:text-white hover:bg-white/5 px-2.5 py-1.5 rounded-xl transition cursor-pointer"
             >
               <Keyboard className="w-5 h-5" />
               <span className="text-[11px] font-medium">Tools</span>
@@ -827,12 +827,12 @@ export function VoiceBar() {
               onClick={recording ? stopRecording : startRecording}
               disabled={processing || enrolling}
               aria-label={recording ? "Stop recording" : "Start voice command"}
-              className={`h-[68px] w-[68px] -my-4 rounded-full flex items-center justify-center shadow-lg border-4 border-slate-900 transition active:scale-95 ${
+              className={`h-[68px] w-[68px] -my-4 rounded-full flex items-center justify-center border-4 border-slate-950 transition active:scale-95 cursor-pointer ${
                 recording
-                  ? "bg-rose-500 hover:bg-rose-600 animate-pulse"
+                  ? "bg-rose-500 hover:bg-rose-600 animate-pulse shadow-[0_0_24px_rgba(244,63,94,0.65)]"
                   : processing
-                    ? "bg-amber-500 cursor-wait"
-                    : "bg-emerald-500 hover:bg-emerald-400"
+                    ? "bg-amber-500 cursor-wait shadow-[0_0_20px_rgba(245,158,11,0.5)]"
+                    : "bg-emerald-500 hover:bg-emerald-400 shadow-[0_0_24px_rgba(16,185,129,0.45)]"
               }`}
             >
               {recording ? (
