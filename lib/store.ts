@@ -49,6 +49,7 @@ export interface PendingNewItem {
 interface KiranaState {
   storeName: string;
   language: "hi-IN" | "te-IN";
+  theme: "light" | "dark";
   customers: Customer[];
   inventory: InventoryItem[];
   suppliers: Supplier[];
@@ -62,6 +63,7 @@ interface KiranaState {
   wakeWordEnabled: boolean;
 
   setLanguage: (lang: "hi-IN" | "te-IN") => void;
+  toggleTheme: () => void;
   addVoiceProfile: (profile: VoiceProfile) => void;
   removeVoiceProfile: (id: string) => void;
   setVoiceGuardEnabled: (enabled: boolean) => void;
@@ -128,6 +130,7 @@ export const useKiranaStore = create<KiranaState>()(
     (set, get) => ({
       storeName: "Sri Lakshmi Kirana & General Store",
       language: "hi-IN",
+      theme: "light",
       customers: SEED_CUSTOMERS,
       inventory: SEED_INVENTORY,
       suppliers: SEED_SUPPLIERS,
@@ -141,6 +144,8 @@ export const useKiranaStore = create<KiranaState>()(
       wakeWordEnabled: false,
 
       setLanguage: (language) => set({ language }),
+      toggleTheme: () =>
+        set((s) => ({ theme: s.theme === "light" ? "dark" : "light" })),
       addVoiceProfile: (profile) =>
         set((s) => ({ voiceProfiles: [...s.voiceProfiles, profile] })),
       removeVoiceProfile: (id) =>
@@ -716,6 +721,7 @@ export const useKiranaStore = create<KiranaState>()(
       name: "kiranavoice-store-v1",
       partialize: (state) => ({
         language: state.language,
+        theme: state.theme,
         customers: state.customers,
         inventory: state.inventory,
         suppliers: state.suppliers,

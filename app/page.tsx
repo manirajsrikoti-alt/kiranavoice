@@ -7,11 +7,13 @@ import {
   Download,
   IndianRupee,
   MessageCircle,
+  Moon,
   Package,
   Plus,
   RefreshCw,
   Search,
   Store,
+  Sun,
   TrendingUp,
   Truck,
   Upload,
@@ -39,6 +41,8 @@ export default function HomePage() {
   const storeName = useKiranaStore((s) => s.storeName);
   const language = useKiranaStore((s) => s.language);
   const setLanguage = useKiranaStore((s) => s.setLanguage);
+  const theme = useKiranaStore((s) => s.theme);
+  const toggleTheme = useKiranaStore((s) => s.toggleTheme);
   const customers = useKiranaStore((s) => s.customers);
   const inventory = useKiranaStore((s) => s.inventory);
   const suppliers = useKiranaStore((s) => s.suppliers);
@@ -157,7 +161,13 @@ export default function HomePage() {
   }, [transactions, today]);
 
   return (
-    <div className="min-h-screen bg-[#f4f6f9] pb-36">
+    <div
+      className={
+        theme === "dark"
+          ? "dark min-h-screen bg-slate-950 text-slate-100 pb-36 transition-colors"
+          : "min-h-screen bg-[#f4f6f9] text-slate-900 pb-36 transition-colors"
+      }
+    >
       <Modals />
 
       {/* Top Bar */}
@@ -195,6 +205,25 @@ export default function HomePage() {
                   తెలుగు (TS)
                 </button>
               </div>
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-300 hover:text-amber-200 px-2 py-0.5 rounded-full bg-white/5 hover:bg-white/10 transition cursor-pointer"
+                title={theme === "dark" ? "Switch to Morning mode" : "Switch to Night mode"}
+                aria-label={theme === "dark" ? "Switch to Morning mode" : "Switch to Night mode"}
+              >
+                {theme === "dark" ? (
+                  <>
+                    <Sun className="w-3 h-3" />
+                    Morning
+                  </>
+                ) : (
+                  <>
+                    <Moon className="w-3 h-3" />
+                    Night
+                  </>
+                )}
+              </button>
               <button
                 type="button"
                 onClick={resetDemoData}
