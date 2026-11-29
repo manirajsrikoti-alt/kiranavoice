@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, QrCode, RotateCcw, Users, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Phone, QrCode, RotateCcw, UserPlus, Users, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useKiranaStore } from "@/lib/store";
 import { speakIndianReply } from "./VoiceBar";
@@ -13,6 +13,7 @@ export function Modals() {
   const toast = useKiranaStore((s) => s.toast);
   const dismissToast = useKiranaStore((s) => s.dismissToast);
   const undoLastTransaction = useKiranaStore((s) => s.undoLastTransaction);
+  const openQrModal = useKiranaStore((s) => s.openQrModal);
 
   const activeQr = useKiranaStore((s) => s.activeQr);
   const closeQrModal = useKiranaStore((s) => s.closeQrModal);
@@ -26,7 +27,12 @@ export function Modals() {
   const submitNewItemPrice = useKiranaStore((s) => s.submitNewItemPrice);
   const dismissNewItem = useKiranaStore((s) => s.dismissNewItem);
 
+  const pendingNewCustomer = useKiranaStore((s) => s.pendingNewCustomer);
+  const submitNewCustomerPhone = useKiranaStore((s) => s.submitNewCustomerPhone);
+  const dismissNewCustomer = useKiranaStore((s) => s.dismissNewCustomer);
+
   const [newPrice, setNewPrice] = useState("");
+  const [newPhone, setNewPhone] = useState("");
 
   useEffect(() => {
     if (!toast) return;
@@ -60,11 +66,21 @@ export function Modals() {
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              {toast.qrPayload && (
+                <button
+                  type="button"
+                  onClick={() => openQrModal(toast.qrPayload!)}
+                  className="px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center gap-1 hover:bg-emerald-700 cursor-pointer"
+                >
+                  <QrCode className="w-3.5 h-3.5" />
+                  QR
+                </button>
+              )}
               {toast.canUndo && (
                 <button
                   type="button"
                   onClick={undoLastTransaction}
-                  className="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center gap-1 hover:bg-slate-800"
+                  className="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center gap-1 hover:bg-slate-800 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   Undo
@@ -181,6 +197,77 @@ export function Modals() {
             >
               Save Rate &amp; Complete Entry
             </button>
+          </form>
+        </div>
+      )}
+
+      {pendingNewCustomer && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const reply = submitNewCustomerPhone(newPhone);
+              setNewPhone("");
+              if (reply) await speakIndianReply(reply, false, language);
+            }}
+            className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-slate-900">
+                <UserPlus className="w-5 h-5 text-emerald-600" />
+                <h2 className="text-lg font-bold">
+                  Naya Customer: {pendingNewCustomer.customerName}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={dismissNewCustomer}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-sm text-slate-600">
+              WhatsApp reminder aur khata ke liye <strong>{pendingNewCustomer.customerName}</strong> ka 10-digit mobile number daalein
+              {pendingNewCustomer.payload.amount
+                ? ` (Udhaar: ₹${pendingNewCustomer.payload.amount})`
+                : ""}
+              :
+            </p>
+            <div className="relative">
+              <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+              <input
+                type="tel"
+                inputMode="numeric"
+                pattern="[0-9]{10}"
+                maxLength={10}
+                autoFocus
+                value={newPhone}
+                onChange={(e) => setNewPhone(e.target.value.replace(/\D/g, ""))}
+                placeholder="e.g. 9876543210"
+                className="w-full rounded-xl border border-slate-300 pl-10 pr-3.5 py-2.5 text-lg font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                disabled={newPhone.length < 10}
+                className="flex-1 py-3 rounded-xl bg-emerald-600 text-white font-bold text-sm hover:bg-emerald-700 disabled:opacity-40 cursor-pointer"
+              >
+                Save Number &amp; Add Udhaar
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const reply = submitNewCustomerPhone("");
+                  setNewPhone("");
+                  if (reply) await speakIndianReply(reply, false, language);
+                }}
+                className="px-4 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm cursor-pointer"
+              >
+                Skip
+              </button>
+            </div>
           </form>
         </div>
       )}

@@ -31,6 +31,7 @@ export interface ConfirmationToast {
   spokenReply: string;
   canUndo: boolean;
   uncertainNote?: string;
+  qrPayload?: ActiveQrModal;
 }
 
 export interface PendingDisambiguation {
@@ -44,6 +45,11 @@ export interface PendingNewItem {
   itemName: string;
   qty: number;
   unit: string;
+}
+
+export interface PendingNewCustomer {
+  payload: VoiceCommandPayload;
+  customerName: string;
 }
 
 export interface ActiveQrModal {
@@ -67,6 +73,7 @@ interface KiranaState {
   toast: ConfirmationToast | null;
   pendingDisambiguation: PendingDisambiguation | null;
   pendingNewItem: PendingNewItem | null;
+  pendingNewCustomer: PendingNewCustomer | null;
   activeQr: ActiveQrModal | null;
   voiceProfiles: VoiceProfile[];
   voiceGuardEnabled: boolean;
@@ -97,6 +104,9 @@ interface KiranaState {
   dismissDisambiguation: () => void;
   submitNewItemPrice: (sellingPrice: number, costPrice?: number) => string;
   dismissNewItem: () => void;
+  submitNewCustomerPhone: (phone: string) => string;
+  dismissNewCustomer: () => void;
+  updateCustomerPhone: (customerId: string, phone: string) => void;
   undoLastTransaction: () => void;
   dismissToast: () => void;
   teachAlias: (skuId: string, newAlias: string) => void;
@@ -161,6 +171,7 @@ export const useKiranaStore = create<KiranaState>()(
       toast: null,
       pendingDisambiguation: null,
       pendingNewItem: null,
+      pendingNewCustomer: null,
       activeQr: null,
       voiceProfiles: [],
       voiceGuardEnabled: false,
@@ -624,16 +635,39 @@ export const useKiranaStore = create<KiranaState>()(
             }
             targetCustomer = matches[0];
             if (!targetCustomer) {
-              targetCustomer = {
-                id: `cust-${crypto.randomUUID().slice(0, 8)}`,
-                name: payload.customerName,
-                phone: "0000000000",
-                totalUdhaar: 0,
-                lastTxnDate: todayIso(),
+              if (payload.intent === "SALE_UDHAAR") {
+                set({
+                  pendingNewCustomer: {
+                    payload,
+                    customerName: payload.customerName,
+                  },
+                });
+                const q = isTe
+                  ? `${payload.customerName} kotha customer — mobile number cheppandi.`
+                  : `${payload.customerName} naya customer hai — mobile number daalein.`;
+                return { spokenReply: q, needsInput: true };
+              }
+              return {
+                spokenReply: isTe
+                  ? `${payload.customerName} khata lo dorakaledu.`
+                  : `${payload.customerName} khata mein nahi mila.`,
               };
-              snapshot.customers = [...state.customers];
-              state.customers = [...state.customers, targetCustomer];
             }
+          } else if (payload.intent === "SALE_UDHAAR") {
+            const q = isTe
+              ? "Yevariki khata lo rayali? Customer peru cheppandi."
+              : "Kis customer ke khate mein likhna hai? Naam bolein.";
+            set({
+              toast: {
+                id: crypto.randomUUID(),
+                title: "Customer Name Needed",
+                subtitle: q,
+                spokenReply: q,
+                canUndo: false,
+                uncertainNote: q,
+              },
+            });
+            return { spokenReply: q, needsInput: true };
           }
         }
 
@@ -882,6 +916,28 @@ export const useKiranaStore = create<KiranaState>()(
             });
           }
 
+          if (txnItems.length === 0 && payload.amount && payload.amount > 0) {
+            totalAmount = payload.amount;
+            totalProfit = Math.round(payload.amount * 0.14);
+          }
+
+          if (totalAmount <= 0) {
+            const q = isTe
+              ? "Amount leda items clear ga cheppandi."
+              : "Amount ya items clear nahi hue, phir se bolein.";
+            set({
+              toast: {
+                id: crypto.randomUUID(),
+                title: "Amount Needed",
+                subtitle: q,
+                spokenReply: q,
+                canUndo: false,
+                uncertainNote: q,
+              },
+            });
+            return { spokenReply: q, needsInput: true };
+          }
+
           let updatedCustomers = state.customers;
           let newUdhaar = 0;
           if (payload.intent === "SALE_UDHAAR" && targetCustomer) {
@@ -900,6 +956,10 @@ export const useKiranaStore = create<KiranaState>()(
             items: txnItems,
             totalAmount,
             netProfit: totalProfit,
+            note:
+              txnItems.length === 0
+                ? payload.note || "Direct udhaar / counter amount"
+                : payload.note,
             timestamp: new Date().toISOString(),
           };
 
@@ -923,11 +983,30 @@ export const useKiranaStore = create<KiranaState>()(
                 payload.intent === "SALE_UDHAAR" && targetCustomer
                   ? `Udhaar · ${targetCustomer.name} (+₹${totalAmount})`
                   : `${payload.intent === "SALE_UPI" ? "UPI" : "Cash"} Sale · ₹${totalAmount}`,
-              subtitle: txnItems
-                .map((i) => `${i.qty} ${i.unit} ${i.name} (₹${i.total})`)
-                .join(", "),
+              subtitle:
+                txnItems.length > 0
+                  ? txnItems
+                      .map((i) => `${i.qty} ${i.unit} ${i.name} (₹${i.total})`)
+                      .join(", ")
+                  : targetCustomer
+                    ? `Direct entry · Total Udhaar ₹${newUdhaar}`
+                    : `Direct counter entry ₹${totalAmount}`,
               spokenReply: reply,
               canUndo: true,
+              qrPayload: {
+                title: targetCustomer
+                  ? `${targetCustomer.name} · Udhaar Pay`
+                  : "Counter UPI Payment",
+                amount:
+                  payload.intent === "SALE_UDHAAR" && targetCustomer
+                    ? newUdhaar
+                    : totalAmount,
+                customerId: targetCustomer?.id,
+                customerName: targetCustomer?.name,
+                note: targetCustomer
+                  ? `Udhaar payment ${targetCustomer.name}`
+                  : "Counter bill",
+              },
             },
           });
           return { spokenReply: reply };
@@ -981,6 +1060,37 @@ export const useKiranaStore = create<KiranaState>()(
       },
 
       dismissNewItem: () => set({ pendingNewItem: null }),
+
+      submitNewCustomerPhone: (phone) => {
+        const pending = get().pendingNewCustomer;
+        if (!pending) return "";
+        const digits = phone.replace(/\D/g, "").slice(-10);
+        const newCust: Customer = {
+          id: `cust-${crypto.randomUUID().slice(0, 8)}`,
+          name: pending.customerName,
+          phone: digits.length >= 10 ? digits : "0000000000",
+          totalUdhaar: 0,
+          lastTxnDate: todayIso(),
+        };
+        set((s) => ({
+          customers: [...s.customers, newCust],
+          pendingNewCustomer: null,
+        }));
+        const res = get().applyVoiceCommand(pending.payload, newCust.id);
+        return res.spokenReply;
+      },
+
+      dismissNewCustomer: () => set({ pendingNewCustomer: null }),
+
+      updateCustomerPhone: (customerId, phone) => {
+        const digits = phone.replace(/\D/g, "").slice(-10);
+        if (digits.length < 10) return;
+        set((s) => ({
+          customers: s.customers.map((c) =>
+            c.id === customerId ? { ...c, phone: digits } : c
+          ),
+        }));
+      },
 
       undoLastTransaction: () => {
         const snap = get().lastSnapshot;

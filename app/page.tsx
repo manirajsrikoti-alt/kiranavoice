@@ -56,6 +56,10 @@ export default function HomePage() {
   const [billNote, setBillNote] = useState("");
   const [scanningBill, setScanningBill] = useState(false);
 
+  // Inline customer phone editor
+  const [phoneEditId, setPhoneEditId] = useState<string | null>(null);
+  const [phoneEditVal, setPhoneEditVal] = useState("");
+
   const storeName = useKiranaStore((s) => s.storeName);
   const language = useKiranaStore((s) => s.language);
   const setLanguage = useKiranaStore((s) => s.setLanguage);
@@ -66,6 +70,7 @@ export default function HomePage() {
   const suppliers = useKiranaStore((s) => s.suppliers);
   const transactions = useKiranaStore((s) => s.transactions);
   const teachAlias = useKiranaStore((s) => s.teachAlias);
+  const updateCustomerPhone = useKiranaStore((s) => s.updateCustomerPhone);
   const importInventoryItems = useKiranaStore((s) => s.importInventoryItems);
   const openQrModal = useKiranaStore((s) => s.openQrModal);
   const getShopBriefing = useKiranaStore((s) => s.getShopBriefing);
@@ -828,52 +833,65 @@ export default function HomePage() {
                         `Namaste ${c.name} ji, ${storeName} par aapka total udhaar ₹${c.totalUdhaar} baaki hai. Kripya UPI ya cash se jama kar dein.`
                       );
                       return (
-                        <div
-                          key={c.id}
-                          className="py-2.5 flex items-center justify-between gap-2"
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-9 h-9 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-xs font-bold text-slate-700 shrink-0">
-                              {initials}
+                        <div key={c.id} className="py-2.5 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="w-9 h-9 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-xs font-bold text-slate-700 shrink-0">
+                                {initials}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-sm font-bold text-slate-900 truncate">
+                                  {c.name}
+                                </p>
+                                <p className="text-xs text-slate-500">
+                                  {c.phone === "0000000000" ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setPhoneEditId(
+                                          phoneEditId === c.id ? null : c.id
+                                        );
+                                        setPhoneEditVal("");
+                                      }}
+                                      className="text-amber-600 font-semibold hover:underline cursor-pointer"
+                                    >
+                                      + Add mobile number
+                                    </button>
+                                  ) : (
+                                    `••••${c.phone.slice(-4)}`
+                                  )}{" "}
+                                  · {c.lastTxnDate}
+                                </p>
+                              </div>
                             </div>
-                            <div className="min-w-0">
-                              <p className="text-sm font-bold text-slate-900 truncate">
-                                {c.name}
-                              </p>
-                              <p className="text-xs text-slate-500">
-                                ••••{c.phone.slice(-4)} · {c.lastTxnDate}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <span
-                              className={`text-sm font-extrabold tabular-nums mr-1 ${
-                                c.totalUdhaar > 0
-                                  ? "text-rose-600"
-                                  : "text-emerald-600"
-                              }`}
-                            >
-                              ₹{c.totalUdhaar}
-                            </span>
-                            {c.totalUdhaar > 0 && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    openQrModal({
-                                      title: `${c.name} · Udhaar Pay`,
-                                      amount: c.totalUdhaar,
-                                      customerId: c.id,
-                                      customerName: c.name,
-                                      note: `Udhaar payment ${c.name}`,
-                                    })
-                                  }
-                                  className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 flex items-center justify-center transition cursor-pointer"
-                                  aria-label={`Show UPI QR for ${c.name}`}
-                                  title="Show UPI QR"
-                                >
-                                  <QrCode className="w-4 h-4" />
-                                </button>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span
+                                className={`text-sm font-extrabold tabular-nums mr-1 ${
+                                  c.totalUdhaar > 0
+                                    ? "text-rose-600"
+                                    : "text-emerald-600"
+                                }`}
+                              >
+                                ₹{c.totalUdhaar}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openQrModal({
+                                    title: `${c.name} · Udhaar Pay`,
+                                    amount: c.totalUdhaar || 100,
+                                    customerId: c.id,
+                                    customerName: c.name,
+                                    note: `Udhaar payment ${c.name}`,
+                                  })
+                                }
+                                className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 flex items-center justify-center transition cursor-pointer"
+                                aria-label={`Show UPI QR for ${c.name}`}
+                                title="Show UPI QR"
+                              >
+                                <QrCode className="w-4 h-4" />
+                              </button>
+                              {c.totalUdhaar > 0 && c.phone !== "0000000000" && (
                                 <a
                                   href={`https://wa.me/91${c.phone}?text=${waText}`}
                                   target="_blank"
@@ -884,9 +902,38 @@ export default function HomePage() {
                                 >
                                   <MessageCircle className="w-4 h-4" />
                                 </a>
-                              </>
-                            )}
+                              )}
+                            </div>
                           </div>
+                          {phoneEditId === c.id && (
+                            <form
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                updateCustomerPhone(c.id, phoneEditVal);
+                                setPhoneEditId(null);
+                                setPhoneEditVal("");
+                              }}
+                              className="flex gap-2 pl-12"
+                            >
+                              <input
+                                type="tel"
+                                maxLength={10}
+                                value={phoneEditVal}
+                                onChange={(e) =>
+                                  setPhoneEditVal(e.target.value.replace(/\D/g, ""))
+                                }
+                                placeholder="10-digit mobile number"
+                                className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1 text-xs text-slate-900"
+                              />
+                              <button
+                                type="submit"
+                                disabled={phoneEditVal.length < 10}
+                                className="px-3 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
+                              >
+                                Save
+                              </button>
+                            </form>
+                          )}
                         </div>
                       );
                     })}

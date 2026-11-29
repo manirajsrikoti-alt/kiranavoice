@@ -29,8 +29,8 @@ Rules:
    - "baaki entha?" = QUERY_CUSTOMER_UDHAAR.
    - "lekkalu / galla entha / ivala hisab" = QUERY_ANALYTICS.
 3. Intents:
-   - SALE_UDHAAR: Customer buying on credit ("Ramesh ke khate mein 2 kilo chini likh do", "Lakshmi Garu khata lo rendu kilo sakkara raasko").
-   - SALE_CASH / SALE_UPI: Immediate cash or UPI sale.
+   - SALE_UDHAAR: Customer buying on credit OR adding a direct rupee udhaar amount on a customer's name ("Ramesh ke khate mein 2 kilo chini likh do", "Lakshmi Garu khata lo rendu kilo sakkara raasko", "add 1500 udhaar on Priya", "Rahul ke khate mein 1500 rupaye likh do"). If no specific items are named and only a rupee amount is given, set items=[] and set amount to that rupee number.
+   - SALE_CASH / SALE_UPI: Immediate cash or UPI sale (items or direct amount).
    - PAYMENT_RECEIVED: Customer paying back udhaar ("Lakshmi Garu ne 500 rupaye UPI se jama kiye", "Ramesh 500 rupayalu kattindu").
    - PURCHASE_STOCK: Wholesale delivery from supplier ("Gupta Traders se 20 Amul butter aaya, cost 48, MRP 56, expiry 20 December"). Convert spoken dates to YYYY-MM-DD assuming the current date's year unless past, then next year. If bulk sack/peti weight is spoken ("1 peti 50 kilo chawal cost 2200"), set qty=1, bulkPackSizeKg=50, costPrice=2200.
    - EXPENSE: Money taken out of cash box ("Galla se 200 rupaye chai-paani ke nikale").
