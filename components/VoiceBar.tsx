@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  Camera,
   FileText,
   Keyboard,
   Mic,
@@ -121,9 +122,11 @@ export function VoiceBar() {
   const [asrEngine, setAsrEngine] = useState<"sarvam" | "groq" | "text" | null>(null);
   const [speakerBadge, setSpeakerBadge] = useState<string | null>(null);
   const [showDrawer, setShowDrawer] = useState(false);
-  const [drawerTab, setDrawerTab] = useState<"single" | "batch" | "guard">("single");
+  const [drawerTab, setDrawerTab] = useState<"single" | "batch" | "bill" | "guard">("single");
   const [textInput, setTextInput] = useState("");
   const [batchInput, setBatchInput] = useState("");
+  const [billNote, setBillNote] = useState("");
+  const [billFile, setBillFile] = useState<File | null>(null);
   const [muted, setMuted] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [levels, setLevels] = useState<number[]>([20, 35, 50, 35, 20]);
@@ -405,6 +408,50 @@ export function VoiceBar() {
     }
   }
 
+  async function handleBillScan(e: React.FormEvent) {
+    e.preventDefault();
+    if (!billFile || processing) return;
+    setProcessing(true);
+    setErrorMsg("");
+    try {
+      const form = new FormData();
+      form.append("image", billFile);
+      form.append("note", billNote);
+      form.append("language", language);
+      const res = await fetch("/api/bill-scan", { method: "POST", body: form });
+      const data = (await res.json()) as {
+        bill?: {
+          supplierName?: string;
+          items?: VoiceCommandPayload["items"];
+          spokenReply?: string;
+        };
+        error?: string;
+      };
+      if (data.error || !data.bill?.items?.length) {
+        setErrorMsg(data.error || "Could not read items from bill photo.");
+        return;
+      }
+      const resAction = applyVoiceCommand({
+        intent: "PURCHASE_STOCK",
+        confidence: 0.95,
+        needsClarification: false,
+        supplierName: data.bill.supplierName,
+        items: data.bill.items,
+        spokenReply:
+          data.bill.spokenReply ||
+          `${data.bill.items.length} items bill se stock mein add ho gaye.`,
+      });
+      setBillFile(null);
+      setBillNote("");
+      setShowDrawer(false);
+      await speakIndianReply(resAction.spokenReply, muted, language);
+    } catch {
+      setErrorMsg("Bill scan failed.");
+    } finally {
+      setProcessing(false);
+    }
+  }
+
   async function sendBatchNote(text: string) {
     const clean = text.trim();
     if (!clean || processing) return;
@@ -522,7 +569,7 @@ export function VoiceBar() {
   }
 
   return (
-    <div className="fixed bottom-0 inset-x-0 z-40 pointer-events-none">
+    <div className="fixed bottom-0 inset-x-0 lg:pl-64 z-40 pointer-events-none">
       <div className="max-w-xl mx-auto px-3 pb-3 pointer-events-auto">
         {showDrawer && (
           <div className="mb-2 rounded-2xl bg-white border border-slate-200 shadow-xl p-3 space-y-3">
@@ -551,6 +598,18 @@ export function VoiceBar() {
                 >
                   <FileText className="w-3.5 h-3.5 text-emerald-600" />
                   Wispr Batch
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDrawerTab("bill")}
+                  className={`text-xs font-semibold px-2.5 py-1 rounded-lg flex items-center gap-1 whitespace-nowrap transition ${
+                    drawerTab === "bill"
+                      ? "bg-white text-slate-900 shadow-sm"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <Camera className="w-3.5 h-3.5 text-emerald-600" />
+                  Bill Scan
                 </button>
                 <button
                   type="button"
@@ -648,6 +707,35 @@ export function VoiceBar() {
                   {processing ? "Logging entries..." : "Log All Entries"}
                 </button>
               </div>
+            )}
+
+            {drawerTab === "bill" && (
+              <form onSubmit={handleBillScan} className="space-y-2.5">
+                <p className="text-xs text-slate-600">
+                  Upload or snap a wholesale *parchi* / invoice photo—Nova Vision extracts all items, cost &amp; MRP into stock.
+                </p>
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={(e) => setBillFile(e.target.files?.[0] || null)}
+                  className="w-full text-xs text-slate-700 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-900 file:text-white file:font-semibold"
+                />
+                <input
+                  type="text"
+                  value={billNote}
+                  onChange={(e) => setBillNote(e.target.value)}
+                  placeholder='Optional note (e.g. "Gupta Traders ka bill")'
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+                <button
+                  type="submit"
+                  disabled={processing || !billFile}
+                  className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold disabled:opacity-40 transition"
+                >
+                  {processing ? "Scanning bill..." : "Scan & Add to Stock"}
+                </button>
+              </form>
             )}
 
             {drawerTab === "guard" && (

@@ -129,7 +129,7 @@ export function ReportsCharts({
   return (
     <div className="space-y-4">
       {/* Power BI Style Top KPI Strip */}
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-2xl bg-white border border-slate-200 border-t-4 border-t-slate-900 p-3 shadow-sm">
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
             Total Revenue
@@ -183,8 +183,9 @@ export function ReportsCharts({
         </div>
       </div>
 
-      {/* Chart 1: Sales Mix Donut Chart */}
-      <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Chart 1: Sales Mix Donut Chart */}
+        <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm">
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-sm font-bold text-slate-900">
             Payment Mix (Cash / UPI / Udhaar)
@@ -297,6 +298,7 @@ export function ReportsCharts({
             })}
           </div>
         )}
+      </div>
       </div>
 
       {/* Chart 3: Profit Margin % by SKU + Stock Health Stacked Bar */}

@@ -46,8 +46,17 @@ export interface PendingNewItem {
   unit: string;
 }
 
+export interface ActiveQrModal {
+  title: string;
+  amount: number;
+  customerId?: string;
+  customerName?: string;
+  note?: string;
+}
+
 interface KiranaState {
   storeName: string;
+  upiId: string;
   language: "hi-IN" | "te-IN";
   theme: "light" | "dark";
   customers: Customer[];
@@ -58,12 +67,24 @@ interface KiranaState {
   toast: ConfirmationToast | null;
   pendingDisambiguation: PendingDisambiguation | null;
   pendingNewItem: PendingNewItem | null;
+  activeQr: ActiveQrModal | null;
   voiceProfiles: VoiceProfile[];
   voiceGuardEnabled: boolean;
   wakeWordEnabled: boolean;
 
   setLanguage: (lang: "hi-IN" | "te-IN") => void;
   toggleTheme: () => void;
+  setUpiId: (upiId: string) => void;
+  openQrModal: (qr: ActiveQrModal) => void;
+  closeQrModal: () => void;
+  markQrPaid: () => string;
+  getShopBriefing: () => string;
+  applyClearanceDiscount: (skuId: string, discountPct: number) => string;
+  addCartTransaction: (
+    cartItems: Array<{ skuId: string; qty: number }>,
+    mode: "SALE_CASH" | "SALE_UPI" | "SALE_UDHAAR",
+    customerId?: string
+  ) => string;
   addVoiceProfile: (profile: VoiceProfile) => void;
   removeVoiceProfile: (id: string) => void;
   setVoiceGuardEnabled: (enabled: boolean) => void;
@@ -129,6 +150,7 @@ export const useKiranaStore = create<KiranaState>()(
   persist(
     (set, get) => ({
       storeName: "Sri Lakshmi Kirana & General Store",
+      upiId: "srilakshmikiranam@upi",
       language: "hi-IN",
       theme: "light",
       customers: SEED_CUSTOMERS,
@@ -139,6 +161,7 @@ export const useKiranaStore = create<KiranaState>()(
       toast: null,
       pendingDisambiguation: null,
       pendingNewItem: null,
+      activeQr: null,
       voiceProfiles: [],
       voiceGuardEnabled: false,
       wakeWordEnabled: false,
@@ -146,6 +169,253 @@ export const useKiranaStore = create<KiranaState>()(
       setLanguage: (language) => set({ language }),
       toggleTheme: () =>
         set((s) => ({ theme: s.theme === "light" ? "dark" : "light" })),
+      setUpiId: (upiId) => set({ upiId }),
+      openQrModal: (activeQr) => set({ activeQr }),
+      closeQrModal: () => set({ activeQr: null }),
+
+      markQrPaid: () => {
+        const state = get();
+        const qr = state.activeQr;
+        if (!qr) return "";
+        const isTe = state.language === "te-IN";
+
+        if (qr.customerId) {
+          const reply = state.applyVoiceCommand(
+            {
+              intent: "PAYMENT_RECEIVED",
+              confidence: 1,
+              needsClarification: false,
+              customerName: qr.customerName,
+              items: [],
+              amount: qr.amount,
+              paymentMode: "UPI",
+              spokenReply: "",
+            },
+            qr.customerId
+          ).spokenReply;
+          set({ activeQr: null });
+          return reply;
+        }
+
+        const snapshot: StoreSnapshot = {
+          customers: structuredClone(state.customers),
+          inventory: structuredClone(state.inventory),
+          suppliers: structuredClone(state.suppliers),
+          transactions: structuredClone(state.transactions),
+        };
+        const txn: Transaction = {
+          id: `txn-${crypto.randomUUID().slice(0, 8)}`,
+          type: "SALE_UPI",
+          items: [],
+          totalAmount: qr.amount,
+          netProfit: Math.round(qr.amount * 0.14),
+          note: qr.note || qr.title,
+          timestamp: new Date().toISOString(),
+        };
+        const reply = isTe
+          ? `₹${qr.amount} UPI payment vachindi.`
+          : `₹${qr.amount} UPI payment mil gaya hai.`;
+        set({
+          activeQr: null,
+          transactions: [txn, ...state.transactions],
+          lastSnapshot: snapshot,
+          toast: {
+            id: crypto.randomUUID(),
+            title: `UPI Paid · ₹${qr.amount}`,
+            subtitle: qr.title,
+            spokenReply: reply,
+            canUndo: true,
+          },
+        });
+        return reply;
+      },
+
+      getShopBriefing: () => {
+        const state = get();
+        const isTe = state.language === "te-IN";
+        const today = todayIso();
+        const expiring = state.inventory.filter((i) => {
+          if (!i.expiryDate) return false;
+          const diff =
+            (new Date(i.expiryDate).getTime() - new Date(today).getTime()) /
+            (1000 * 60 * 60 * 24);
+          return diff <= 5;
+        });
+        const low = state.inventory.filter(
+          (i) => i.stockQty <= i.lowStockThreshold
+        );
+        const totalUdhaar = state.customers.reduce(
+          (s, c) => s + c.totalUdhaar,
+          0
+        );
+
+        const expNames = expiring
+          .slice(0, 2)
+          .map((i) => i.canonicalName)
+          .join(", ");
+        const lowNames = low
+          .slice(0, 2)
+          .map((i) => i.canonicalName)
+          .join(", ");
+
+        const reply = isTe
+          ? `Namaskaram! ${
+              expiring.length > 0
+                ? `${expiring.length} items (${expNames}) tvaralo expire avtunnayi, mundu shelf lo pettandi. `
+                : ""
+            }${
+              low.length > 0
+                ? `${low.length} items (${lowNames}) stock takkuva undi. `
+                : ""
+            }Motham customer baaki ₹${totalUdhaar} undi.`
+          : `Namaste! ${
+              expiring.length > 0
+                ? `${expiring.length} items (${expNames}) jaldi expire hone wale hain, inhe aage rakhein. `
+                : ""
+            }${
+              low.length > 0
+                ? `${low.length} items (${lowNames}) low stock hain. `
+                : ""
+            }Total customer udhaar ₹${totalUdhaar} baaki hai.`;
+
+        set({
+          toast: {
+            id: crypto.randomUUID(),
+            title: isTe ? "Shop Briefing (TS)" : "Shop Briefing",
+            subtitle: reply,
+            spokenReply: reply,
+            canUndo: false,
+          },
+        });
+        return reply;
+      },
+
+      applyClearanceDiscount: (skuId, discountPct) => {
+        const state = get();
+        const isTe = state.language === "te-IN";
+        const target = state.inventory.find((i) => i.skuId === skuId);
+        if (!target) return "";
+        const snapshot: StoreSnapshot = {
+          customers: structuredClone(state.customers),
+          inventory: structuredClone(state.inventory),
+          suppliers: structuredClone(state.suppliers),
+          transactions: structuredClone(state.transactions),
+        };
+        const newSell = Math.max(
+          1,
+          Math.round(target.sellingPrice * (1 - discountPct / 100))
+        );
+        const updatedInv = state.inventory.map((i) =>
+          i.skuId === skuId ? { ...i, sellingPrice: newSell } : i
+        );
+        const reply = isTe
+          ? `${target.canonicalName} meeda ${discountPct}% discount pettamu, kotha rate ₹${newSell}.`
+          : `${target.canonicalName} par ${discountPct}% discount laga diya, naya rate ₹${newSell}.`;
+        set({
+          inventory: updatedInv,
+          lastSnapshot: snapshot,
+          toast: {
+            id: crypto.randomUUID(),
+            title: `${discountPct}% Off · ${target.canonicalName}`,
+            subtitle: `New price ₹${newSell} (was ₹${target.sellingPrice})`,
+            spokenReply: reply,
+            canUndo: true,
+          },
+        });
+        return reply;
+      },
+
+      addCartTransaction: (cartItems, mode, customerId) => {
+        const state = get();
+        if (cartItems.length === 0) return "";
+        const isTe = state.language === "te-IN";
+        const snapshot: StoreSnapshot = {
+          customers: structuredClone(state.customers),
+          inventory: structuredClone(state.inventory),
+          suppliers: structuredClone(state.suppliers),
+          transactions: structuredClone(state.transactions),
+        };
+
+        let updatedInv = [...state.inventory];
+        const txnItems: TransactionItem[] = [];
+        let totalAmount = 0;
+        let totalProfit = 0;
+
+        for (const ci of cartItems) {
+          const sku = updatedInv.find((i) => i.skuId === ci.skuId);
+          if (!sku) continue;
+          const lineTotal = Number((sku.sellingPrice * ci.qty).toFixed(2));
+          const lineProfit = Number(
+            ((sku.sellingPrice - sku.costPrice) * ci.qty).toFixed(2)
+          );
+          totalAmount += lineTotal;
+          totalProfit += lineProfit;
+          updatedInv = updatedInv.map((inv) =>
+            inv.skuId === sku.skuId
+              ? {
+                  ...inv,
+                  stockQty: Math.max(0, Number((inv.stockQty - ci.qty).toFixed(2))),
+                  lastSoldDate: todayIso(),
+                }
+              : inv
+          );
+          txnItems.push({
+            skuId: sku.skuId,
+            name: sku.canonicalName,
+            qty: ci.qty,
+            unit: sku.unitType,
+            unitPrice: sku.sellingPrice,
+            total: lineTotal,
+          });
+        }
+
+        const cust = customerId
+          ? state.customers.find((c) => c.id === customerId)
+          : undefined;
+        let updatedCustomers = state.customers;
+        if (mode === "SALE_UDHAAR" && cust) {
+          updatedCustomers = state.customers.map((c) =>
+            c.id === cust.id
+              ? { ...c, totalUdhaar: c.totalUdhaar + totalAmount, lastTxnDate: todayIso() }
+              : c
+          );
+        }
+
+        const txn: Transaction = {
+          id: `txn-${crypto.randomUUID().slice(0, 8)}`,
+          type: mode,
+          customerId: cust?.id,
+          customerName: cust?.name,
+          items: txnItems,
+          totalAmount,
+          netProfit: totalProfit,
+          timestamp: new Date().toISOString(),
+        };
+
+        const reply =
+          mode === "SALE_UDHAAR" && cust
+            ? isTe
+              ? `${cust.name} khata lo ₹${totalAmount} raasamu.`
+              : `${cust.name} ke khate mein ₹${totalAmount} likh diye.`
+            : isTe
+              ? `₹${totalAmount} bill complete ayindi.`
+              : `₹${totalAmount} ka bill ban gaya.`;
+
+        set({
+          customers: updatedCustomers,
+          inventory: updatedInv,
+          transactions: [txn, ...state.transactions],
+          lastSnapshot: snapshot,
+          toast: {
+            id: crypto.randomUUID(),
+            title: `Bill Saved · ₹${totalAmount}`,
+            subtitle: txnItems.map((i) => `${i.qty} ${i.name}`).join(", "),
+            spokenReply: reply,
+            canUndo: true,
+          },
+        });
+        return reply;
+      },
       addVoiceProfile: (profile) =>
         set((s) => ({ voiceProfiles: [...s.voiceProfiles, profile] })),
       removeVoiceProfile: (id) =>
@@ -268,6 +538,66 @@ export const useKiranaStore = create<KiranaState>()(
               canUndo: false,
             },
           });
+          return { spokenReply: reply };
+        }
+
+        if (payload.intent === "QUERY_BRIEFING") {
+          const reply = get().getShopBriefing();
+          return { spokenReply: reply };
+        }
+
+        if (payload.intent === "SHOW_QR") {
+          const matches = payload.customerName
+            ? findCustomerMatches(state.customers, payload.customerName)
+            : [];
+          if (!resolvedCustomerId && matches.length > 1) {
+            set({
+              pendingDisambiguation: {
+                payload,
+                spokenQuery: payload.customerName || "",
+                candidates: matches.slice(0, 3),
+              },
+            });
+            return {
+              spokenReply: `${matches[0].name} ya ${matches[1].name}?`,
+              needsInput: true,
+            };
+          }
+          const cust = resolvedCustomerId
+            ? state.customers.find((c) => c.id === resolvedCustomerId)
+            : matches[0];
+          const amt = payload.amount || cust?.totalUdhaar || 100;
+          const title = cust
+            ? `${cust.name} · Udhaar Payment`
+            : "Counter UPI Payment";
+          const reply = isTe
+            ? `₹${amt} UPI QR code screen meeda undi.`
+            : `₹${amt} ka UPI QR code screen par dikhaya gaya hai.`;
+          set({
+            activeQr: {
+              title,
+              amount: amt,
+              customerId: cust?.id,
+              customerName: cust?.name,
+              note: title,
+            },
+          });
+          return { spokenReply: reply };
+        }
+
+        if (payload.intent === "APPLY_DISCOUNT") {
+          const itemQuery = payload.items[0]?.name || payload.note || "";
+          const sku = itemQuery
+            ? findInventoryMatch(state.inventory, itemQuery)
+            : undefined;
+          if (!sku) {
+            const reply = isTe
+              ? "Item inventory lo dorakaledu."
+              : "Item inventory mein nahi mila.";
+            return { spokenReply: reply };
+          }
+          const pct = payload.discountPercent || 20;
+          const reply = get().applyClearanceDiscount(sku.skuId, pct);
           return { spokenReply: reply };
         }
 

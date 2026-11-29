@@ -72,6 +72,9 @@ export const VoiceIntentSchema = z.enum([
   "QUERY_SUPPLIER",
   "QUERY_CUSTOMER_UDHAAR",
   "QUERY_ANALYTICS",
+  "QUERY_BRIEFING",
+  "SHOW_QR",
+  "APPLY_DISCOUNT",
   "UNKNOWN",
 ]);
 
@@ -94,7 +97,8 @@ export const VoiceCommandSchema = z.object({
   customerName: z.string().optional().describe("Customer name if mentioned, e.g. Ramesh"),
   supplierName: z.string().optional().describe("Supplier name if mentioned, e.g. Gupta Traders"),
   items: z.array(VoiceItemSchema).default([]),
-  amount: z.number().nonnegative().optional().describe("Direct rupee amount for payment or expense"),
+  amount: z.number().nonnegative().optional().describe("Direct rupee amount for payment, expense, or QR"),
+  discountPercent: z.number().min(1).max(90).optional().describe("Discount percentage if applying clearance discount"),
   paymentMode: z.enum(["CASH", "UPI"]).optional(),
   note: z.string().optional().describe("Reason for expense or extra note"),
   spokenReply: z.string().describe("Short, natural Hinglish confirmation or answer to speak back via TTS"),

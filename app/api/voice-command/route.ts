@@ -37,6 +37,9 @@ Rules:
    - QUERY_SUPPLIER: Asking last supplier or rate ("Chini ka last supplier aur rate kya tha?").
    - QUERY_CUSTOMER_UDHAAR: Asking customer balance ("Ramesh ka total kitna hua?", "Ramesh baaki entha?").
    - QUERY_ANALYTICS: Asking daily galla/hisab/profit ("aaj ka hisab batao", "Ivala galla lekkalu entha?").
+   - QUERY_BRIEFING: Asking for morning/closing shop briefing ("aaj ka briefing sunao", "subah ka summary batao", "ivala morning report cheppu").
+   - SHOW_QR: Asking to show UPI QR or bill for a customer or amount ("Ramesh Sharma ka QR dikhao", "250 rupaye ka QR dikhao", "Lakshmi Garu QR chupinchu").
+   - APPLY_DISCOUNT: Applying clearance discount on an expiring item ("Bread par 20% discount laga do", "Amul butter pe 15 percent off karo"). Set discountPercent and items[0].name.
 4. If the transcript is ambiguous (e.g. unclear number/item in an actual shop command), set needsClarification=true and ask a short question in the active language.
 5. If the transcript is background customer chatter, murmuring, or casual talk with NO clear kirana sale, udhaar, payment, stock purchase, expense, or store query, set intent="UNKNOWN", needsClarification=false, and spokenReply="".
 6. Write spokenReply in natural Telangana Tenglish if active language is te-IN (or if the user spoke Telugu), otherwise in natural Hinglish.`;

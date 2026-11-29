@@ -1,15 +1,22 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, RotateCcw, Users, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, QrCode, RotateCcw, Users, X } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { useKiranaStore } from "@/lib/store";
 import { speakIndianReply } from "./VoiceBar";
 
 export function Modals() {
+  const storeName = useKiranaStore((s) => s.storeName);
+  const upiId = useKiranaStore((s) => s.upiId);
   const language = useKiranaStore((s) => s.language);
   const toast = useKiranaStore((s) => s.toast);
   const dismissToast = useKiranaStore((s) => s.dismissToast);
   const undoLastTransaction = useKiranaStore((s) => s.undoLastTransaction);
+
+  const activeQr = useKiranaStore((s) => s.activeQr);
+  const closeQrModal = useKiranaStore((s) => s.closeQrModal);
+  const markQrPaid = useKiranaStore((s) => s.markQrPaid);
 
   const pendingDisambiguation = useKiranaStore((s) => s.pendingDisambiguation);
   const resolveAmbiguousCustomer = useKiranaStore((s) => s.resolveAmbiguousCustomer);
@@ -32,7 +39,7 @@ export function Modals() {
   return (
     <>
       {toast && (
-        <div className="fixed top-16 inset-x-0 z-50 px-3 pointer-events-none">
+        <div className="fixed top-4 lg:top-6 inset-x-0 lg:pl-64 z-50 px-3 pointer-events-none">
           <div
             className={`max-w-xl mx-auto pointer-events-auto rounded-2xl border p-3.5 shadow-xl flex items-start justify-between gap-3 ${
               toast.uncertainNote
@@ -175,6 +182,52 @@ export function Modals() {
               Save Rate &amp; Complete Entry
             </button>
           </form>
+        </div>
+      )}
+
+      {activeQr && (
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl space-y-4 text-center">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-slate-900">
+                <QrCode className="w-5 h-5 text-emerald-600" />
+                <h2 className="text-base font-bold truncate">{activeQr.title}</h2>
+              </div>
+              <button
+                type="button"
+                onClick={closeQrModal}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700"
+                aria-label="Close QR modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="py-3 px-4 rounded-2xl bg-slate-50 border border-slate-200 inline-flex flex-col items-center">
+              <QRCodeSVG
+                value={`upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(storeName)}&am=${activeQr.amount}&cu=INR&tn=${encodeURIComponent(activeQr.note || activeQr.title)}`}
+                size={196}
+                level="M"
+                bgColor="#ffffff"
+                fgColor="#0f172a"
+              />
+              <p className="text-2xl font-extrabold text-slate-900 mt-3 tabular-nums">
+                ₹{activeQr.amount}
+              </p>
+              <p className="text-xs text-slate-500 mt-0.5">{upiId}</p>
+            </div>
+
+            <button
+              type="button"
+              onClick={async () => {
+                const reply = markQrPaid();
+                if (reply) await speakIndianReply(reply, false, language);
+              }}
+              className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition cursor-pointer"
+            >
+              Mark Paid (UPI Received)
+            </button>
+          </div>
         </div>
       )}
     </>
