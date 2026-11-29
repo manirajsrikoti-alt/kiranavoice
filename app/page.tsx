@@ -6,6 +6,8 @@ import {
   BarChart3,
   Camera,
   Download,
+  ExternalLink,
+  Globe,
   IndianRupee,
   MessageCircle,
   Minus,
@@ -62,6 +64,17 @@ export default function HomePage() {
   const [phoneEditId, setPhoneEditId] = useState<string | null>(null);
   const [phoneEditVal, setPhoneEditVal] = useState("");
 
+  // Supplier Finder & Add Supplier state
+  const [finderCity, setFinderCity] = useState("Hyderabad");
+  const [finderItem, setFinderItem] = useState("Kirana Wholesale");
+  const [finderResults, setFinderResults] = useState<
+    Array<{ id: string; name: string; category: string; phone: string; area: string }>
+  >([]);
+  const [findingSuppliers, setFindingSuppliers] = useState(false);
+  const [finderError, setFinderError] = useState("");
+  const [newSupName, setNewSupName] = useState("");
+  const [newSupPhone, setNewSupPhone] = useState("");
+
   const storeName = useKiranaStore((s) => s.storeName);
   const language = useKiranaStore((s) => s.language);
   const setLanguage = useKiranaStore((s) => s.setLanguage);
@@ -72,6 +85,7 @@ export default function HomePage() {
   const suppliers = useKiranaStore((s) => s.suppliers);
   const transactions = useKiranaStore((s) => s.transactions);
   const teachAlias = useKiranaStore((s) => s.teachAlias);
+  const addSupplier = useKiranaStore((s) => s.addSupplier);
   const updateCustomerPhone = useKiranaStore((s) => s.updateCustomerPhone);
   const importInventoryItems = useKiranaStore((s) => s.importInventoryItems);
   const openQrModal = useKiranaStore((s) => s.openQrModal);
@@ -258,6 +272,29 @@ export default function HomePage() {
     const parsed = parseInventoryCsv(text);
     importInventoryItems(parsed);
     e.target.value = "";
+  }
+
+  async function handleFindSuppliers(e: React.FormEvent) {
+    e.preventDefault();
+    if (!finderCity.trim() || findingSuppliers) return;
+    setFindingSuppliers(true);
+    setFinderError("");
+    try {
+      const res = await fetch(
+        `/api/supplier-finder?city=${encodeURIComponent(finderCity.trim())}&q=${encodeURIComponent(finderItem.trim())}`
+      );
+      const data = (await res.json()) as {
+        results?: Array<{ id: string; name: string; category: string; phone: string; area: string }>;
+        error?: string;
+      };
+      setFinderResults(data.results || []);
+      if (data.error) setFinderError(data.error);
+      else if (!data.results?.length) setFinderError("No matching shops found in OSM; use IndiaMART / TradeIndia links.");
+    } catch {
+      setFinderError("Directory unavailable right now. Use IndiaMART / TradeIndia links.");
+    } finally {
+      setFindingSuppliers(false);
+    }
   }
 
   async function handleInlineBillScan(e: React.FormEvent) {
@@ -1141,6 +1178,136 @@ export default function HomePage() {
 
           {tab === "suppliers" && (
             <section className="space-y-4">
+              {/* Find & Add Wholesalers (IndiaMART / TradeIndia / Local OSM + Manual) */}
+              <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-4">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 flex items-center gap-1.5">
+                    <Globe className="w-4 h-4 text-emerald-600" />
+                    Find &amp; Add Wholesalers (IndiaMART &amp; Local)
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Search local distributors or browse wholesale rates on IndiaMART / TradeIndia, then save to Supabase.
+                  </p>
+                </div>
+
+                <form
+                  onSubmit={handleFindSuppliers}
+                  className="grid grid-cols-1 sm:grid-cols-4 gap-2"
+                >
+                  <input
+                    type="text"
+                    value={finderItem}
+                    onChange={(e) => setFinderItem(e.target.value)}
+                    placeholder="Product (e.g. Sugar 50kg, Oil)"
+                    className="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900"
+                  />
+                  <input
+                    type="text"
+                    value={finderCity}
+                    onChange={(e) => setFinderCity(e.target.value)}
+                    placeholder="City (e.g. Hyderabad, Warangal)"
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900"
+                  />
+                  <button
+                    type="submit"
+                    disabled={findingSuppliers}
+                    className="py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                  >
+                    {findingSuppliers ? "Searching..." : "Find Local"}
+                  </button>
+                </form>
+
+                <div className="flex flex-wrap gap-2">
+                  <a
+                    href={`https://dir.indiamart.com/search.mp?ss=${encodeURIComponent(`${finderItem} ${finderCity}`.trim())}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-200 text-xs font-bold inline-flex items-center gap-1.5"
+                  >
+                    Search on IndiaMART
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                  <a
+                    href={`https://www.tradeindia.com/search.html?keyword=${encodeURIComponent(`${finderItem} ${finderCity}`.trim())}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 text-xs font-bold inline-flex items-center gap-1.5"
+                  >
+                    Search on TradeIndia
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+
+                {finderError && (
+                  <p className="text-xs text-amber-700">{finderError}</p>
+                )}
+
+                {finderResults.length > 0 && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                    {finderResults.map((r) => (
+                      <div
+                        key={r.id}
+                        className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-900 truncate">
+                            {r.name}
+                          </p>
+                          <p className="text-[11px] text-slate-500 truncate">
+                            {r.category} · {r.area} {r.phone ? `· ${r.phone}` : ""}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const reply = addSupplier(r.name, r.phone || "919800000000");
+                            if (reply) await speakIndianReply(reply, false, language);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0 cursor-pointer"
+                        >
+                          + Add
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!newSupName.trim()) return;
+                    const reply = addSupplier(newSupName, newSupPhone);
+                    setNewSupName("");
+                    setNewSupPhone("");
+                    if (reply) await speakIndianReply(reply, false, language);
+                  }}
+                  className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-2"
+                >
+                  <input
+                    type="text"
+                    required
+                    value={newSupName}
+                    onChange={(e) => setNewSupName(e.target.value)}
+                    placeholder="Add supplier name (e.g. Balaji Agencies)"
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900"
+                  />
+                  <input
+                    type="tel"
+                    value={newSupPhone}
+                    onChange={(e) => setNewSupPhone(e.target.value.replace(/\D/g, ""))}
+                    placeholder="Phone (e.g. 9848011223)"
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900"
+                  />
+                  <button
+                    type="submit"
+                    className="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add Supplier
+                  </button>
+                </form>
+              </div>
+
               {/* Wholesale Bill Photo + Voice Hybrid Card */}
               <form
                 onSubmit={handleInlineBillScan}

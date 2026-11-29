@@ -118,6 +118,7 @@ interface KiranaState {
   undoLastTransaction: () => void;
   dismissToast: () => void;
   teachAlias: (skuId: string, newAlias: string) => void;
+  addSupplier: (name: string, phone: string) => string;
   importInventoryItems: (items: InventoryItem[]) => number;
   hydrateFromCloud: () => Promise<void>;
   resetDemoData: () => void;
@@ -661,6 +662,20 @@ export const useKiranaStore = create<KiranaState>()(
           return { spokenReply: reply };
         }
 
+        if (payload.intent === "ADD_SUPPLIER") {
+          if (!payload.supplierName?.trim()) {
+            const q = isTe
+              ? "Supplier peru cheppandi."
+              : "Supplier ka naam bolein.";
+            return { spokenReply: q, needsInput: true };
+          }
+          const reply = get().addSupplier(
+            payload.supplierName,
+            payload.supplierPhone || "919800000000"
+          );
+          return { spokenReply: reply };
+        }
+
         // 2. Customer resolution for UDHAAR / PAYMENT_RECEIVED
         let targetCustomer: Customer | undefined;
         if (
@@ -1172,6 +1187,55 @@ export const useKiranaStore = create<KiranaState>()(
               : inv
           ),
         }));
+      },
+
+      addSupplier: (name, phone) => {
+        const cleanName = name.trim();
+        if (!cleanName) return "";
+        const digits = phone.replace(/\D/g, "");
+        const formattedPhone =
+          digits.length === 10 ? `91${digits}` : digits || "919800000000";
+        const state = get();
+        const isTe = state.language === "te-IN";
+        const exists = state.suppliers.find(
+          (s) => s.name.toLowerCase() === cleanName.toLowerCase()
+        );
+        if (exists) {
+          const reply = isTe
+            ? `${exists.name} supplier already list lo undi.`
+            : `${exists.name} supplier list mein pehle se hai.`;
+          set({
+            toast: {
+              id: crypto.randomUUID(),
+              title: "Supplier Exists",
+              subtitle: reply,
+              spokenReply: reply,
+              canUndo: false,
+            },
+          });
+          return reply;
+        }
+        const newSup: Supplier = {
+          id: `sup-${crypto.randomUUID().slice(0, 6)}`,
+          name: cleanName,
+          phone: formattedPhone,
+          payableDue: 0,
+        };
+        const reply = isTe
+          ? `${cleanName} supplier list lo add chesamu.`
+          : `${cleanName} ko supplier list mein add kar diya hai.`;
+        set({
+          suppliers: [...state.suppliers, newSup],
+          activeTab: "suppliers",
+          toast: {
+            id: crypto.randomUUID(),
+            title: `Supplier Added · ${cleanName}`,
+            subtitle: `+${formattedPhone}`,
+            spokenReply: reply,
+            canUndo: false,
+          },
+        });
+        return reply;
       },
 
       importInventoryItems: (incoming) => {

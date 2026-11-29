@@ -41,6 +41,7 @@ Rules:
    - SHOW_QR: Asking to show UPI QR or bill for a customer or amount ("Ramesh Sharma ka QR dikhao", "250 rupaye ka QR dikhao", "Lakshmi Garu QR chupinchu").
    - APPLY_DISCOUNT: Applying clearance discount on an expiring item ("Bread par 20% discount laga do", "Amul butter pe 15 percent off karo"). Set discountPercent and items[0].name.
    - NAVIGATE_ACTION: User asks to open a page/tab, switch theme/language, or trigger a UI tool ("take me to inventory", "open quick pos billing", "open pos", "open reports", "show suppliers", "go back to counter", "switch to night mode", "morning mode", "switch to telugu", "open bill scan", "open wispr batch", "export csv"). Set navigationAction accordingly (use "pos" for billing/POS pad).
+   - ADD_SUPPLIER: User asks to add a new wholesale supplier ("Naya supplier add karo Balaji Agencies phone 9848011223"). Set supplierName and supplierPhone.
 4. If the transcript is ambiguous (e.g. unclear number/item in an actual shop command), set needsClarification=true and ask a short question in the active language.
 5. If the transcript is background customer chatter, murmuring, or casual talk with NO clear kirana sale, udhaar, payment, stock purchase, expense, or store query, set intent="UNKNOWN", needsClarification=false, and spokenReply="".
 6. Write spokenReply in natural Telangana Tenglish if active language is te-IN (or if the user spoke Telugu), otherwise in natural Hinglish.`;
@@ -302,12 +303,13 @@ async function parseWithGroqFast(
             role: "system",
             content: `${SYSTEM_PROMPT}\n\nRespond ONLY with valid JSON matching these keys:
 {
-  "intent": "SALE_UDHAAR"|"SALE_CASH"|"SALE_UPI"|"PAYMENT_RECEIVED"|"PURCHASE_STOCK"|"EXPENSE"|"QUERY_SUPPLIER"|"QUERY_CUSTOMER_UDHAAR"|"QUERY_ANALYTICS"|"QUERY_BRIEFING"|"SHOW_QR"|"APPLY_DISCOUNT"|"NAVIGATE_ACTION"|"UNKNOWN",
+  "intent": "SALE_UDHAAR"|"SALE_CASH"|"SALE_UPI"|"PAYMENT_RECEIVED"|"PURCHASE_STOCK"|"EXPENSE"|"QUERY_SUPPLIER"|"QUERY_CUSTOMER_UDHAAR"|"QUERY_ANALYTICS"|"QUERY_BRIEFING"|"SHOW_QR"|"APPLY_DISCOUNT"|"NAVIGATE_ACTION"|"ADD_SUPPLIER"|"UNKNOWN",
   "confidence": number (0-1),
   "needsClarification": boolean,
   "clarificationQuestion"?: string,
   "customerName"?: string,
   "supplierName"?: string,
+  "supplierPhone"?: string,
   "items": [{"name": string, "qty": number, "unit": string, "costPrice"?: number, "mrp"?: number, "sellingPrice"?: number, "expiryDate"?: string, "bulkPackSizeKg"?: number}],
   "amount"?: number,
   "discountPercent"?: number,

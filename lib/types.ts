@@ -76,6 +76,7 @@ export const VoiceIntentSchema = z.enum([
   "SHOW_QR",
   "APPLY_DISCOUNT",
   "NAVIGATE_ACTION",
+  "ADD_SUPPLIER",
   "UNKNOWN",
 ]);
 
@@ -97,6 +98,7 @@ export const VoiceCommandSchema = z.object({
   clarificationQuestion: z.string().optional().describe("Short Hindi/Hinglish question if confidence < 0.75 or ambiguous"),
   customerName: z.string().optional().describe("Customer name if mentioned, e.g. Ramesh"),
   supplierName: z.string().optional().describe("Supplier name if mentioned, e.g. Gupta Traders"),
+  supplierPhone: z.string().optional().describe("Supplier phone number if spoken when adding a supplier"),
   items: z.array(VoiceItemSchema).default([]),
   amount: z.number().nonnegative().optional().describe("Direct rupee amount for payment, expense, or QR"),
   discountPercent: z.number().min(1).max(90).optional().describe("Discount percentage if applying clearance discount"),
