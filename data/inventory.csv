@@ -1,0 +1,15 @@
+skuId,canonicalName,aliases,unitType,costPrice,mrp,sellingPrice,stockQty,lowStockThreshold,expiryDate,supplierId,lastSoldDate
+sku-sugar,"Sugar (Chini)","chini|cheeni|shakkar|sugar|panchadara|sakkara",kg,40,48,45,18,10,,sup-balaji,2026-11-25
+sku-oil,"Sunflower Oil","tel|oil|cooking oil|nune|noone|sunflower oil|fortune oil",L,122,145,135,6,8,2027-04-15,sup-gupta,2026-11-25
+sku-amul-butter,"Amul Butter 100g","amul butter|butter|makhan",pcs,48,58,56,14,6,2026-12-01,sup-gupta,2026-11-24
+sku-bread,"Modern Milk Bread","bread|double roti|milk bread",pkt,36,45,45,8,5,2026-11-28,sup-annapurna,2026-11-25
+sku-rice,"Sona Masoori Rice","chawal|rice|biyyam|sona masoori",kg,46,58,54,42,15,,sup-balaji,2026-11-25
+sku-atta,"Aashirvaad Atta 5kg","atta|aata|aashirvaad|wheat flour|pindi",pkt,215,255,245,4,5,2027-02-10,sup-annapurna,2026-11-24
+sku-parleg,"Parle-G Biscuit","parle g|parle-g|parle|biscuit",pkt,8.5,10,10,48,20,2027-05-01,sup-gupta,2026-11-25
+sku-toordal,"Toor Dal","dal|toor dal|arhar dal|kandi pappu",kg,132,160,150,22,8,,sup-balaji,2026-11-25
+sku-surf,"Surf Excel 1kg","surf|surf excel|detergent|washing powder",pkt,112,135,130,11,5,,sup-annapurna,2026-11-23
+sku-maggi,"Maggi Noodles 70g","maggi|noodles",pkt,11.5,14,14,30,12,2027-03-20,sup-gupta,2026-11-25
+sku-tea,"Red Label Tea 250g","chai patti|tea|red label|chai",pkt,118,145,140,9,5,2027-06-30,sup-annapurna,2026-11-24
+sku-milk,"Amul Taaza Milk 500ml","doodh|milk|paalu|amul milk",pkt,25,28,28,18,10,2026-11-27,sup-gupta,2026-11-25
+sku-cornflakes,"Kellogg's Corn Flakes 475g","cornflakes|corn flakes",pkt,165,210,199,7,3,2027-01-15,sup-annapurna,2026-09-28
+sku-oliveoil,"Figaro Olive Oil 500ml","olive oil|figaro",pcs,490,620,590,4,2,2027-08-01,sup-gupta,2026-09-15

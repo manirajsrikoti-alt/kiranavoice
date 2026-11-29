@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   AlertTriangle,
   BarChart3,
+  Download,
   IndianRupee,
   MessageCircle,
   Package,
@@ -13,11 +14,14 @@ import {
   Store,
   TrendingUp,
   Truck,
+  Upload,
   Users,
 } from "lucide-react";
 import { useKiranaStore } from "@/lib/store";
+import { inventoryToCsv, parseInventoryCsv } from "@/lib/csv";
 import { VoiceBar } from "@/components/VoiceBar";
 import { Modals } from "@/components/Modals";
+import { ReportsCharts } from "@/components/ReportsCharts";
 
 type Tab = "counter" | "inventory" | "suppliers" | "reports";
 
@@ -40,7 +44,29 @@ export default function HomePage() {
   const suppliers = useKiranaStore((s) => s.suppliers);
   const transactions = useKiranaStore((s) => s.transactions);
   const teachAlias = useKiranaStore((s) => s.teachAlias);
+  const importInventoryItems = useKiranaStore((s) => s.importInventoryItems);
   const resetDemoData = useKiranaStore((s) => s.resetDemoData);
+  const csvInputRef = useRef<HTMLInputElement | null>(null);
+
+  function handleExportCsv() {
+    const csv = inventoryToCsv(inventory);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `kiranavoice-inventory-${today}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function handleImportCsv(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    const parsed = parseInventoryCsv(text);
+    importInventoryItems(parsed);
+    e.target.value = "";
+  }
 
   const today = useSyncExternalStore(
     () => () => {},
@@ -402,14 +428,41 @@ export default function HomePage() {
 
         {tab === "inventory" && (
           <section className="space-y-3">
-            <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+                <input
+                  type="text"
+                  value={invSearch}
+                  onChange={(e) => setInvSearch(e.target.value)}
+                  placeholder="Search item or alias (chini, tel, sakkara)..."
+                  className="w-full pl-10 pr-3 py-2.5 rounded-xl bg-white border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                className="px-3 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center gap-1.5 hover:bg-slate-800 shrink-0"
+                title="Download inventory CSV"
+              >
+                <Download className="w-3.5 h-3.5" />
+                CSV
+              </button>
+              <button
+                type="button"
+                onClick={() => csvInputRef.current?.click()}
+                className="px-3 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-800 text-xs font-bold flex items-center gap-1.5 hover:bg-slate-50 shrink-0"
+                title="Import products from CSV"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                Import
+              </button>
               <input
-                type="text"
-                value={invSearch}
-                onChange={(e) => setInvSearch(e.target.value)}
-                placeholder="Search item or Hinglish alias (chini, tel, doodh)..."
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                ref={csvInputRef}
+                type="file"
+                accept=".csv,text/csv"
+                onChange={handleImportCsv}
+                className="hidden"
               />
             </div>
 
@@ -567,6 +620,21 @@ export default function HomePage() {
 
         {tab === "reports" && (
           <section className="space-y-4">
+            <ReportsCharts
+              inventory={inventory}
+              transactions={transactions}
+              today={today}
+              deadStockCount={urgentAlerts.deadStock.length}
+              deadStockValue={Math.round(
+                urgentAlerts.deadStock.reduce(
+                  (s, i) => s + i.costPrice * i.stockQty,
+                  0
+                )
+              )}
+              lowStockCount={urgentAlerts.lowStock.length}
+              expiringSoonCount={urgentAlerts.expiringSoon.length}
+            />
+
             <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-2.5">
               <h2 className="text-base font-bold text-slate-900">
                 Today&apos;s Sold Items

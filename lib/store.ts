@@ -77,6 +77,7 @@ interface KiranaState {
   undoLastTransaction: () => void;
   dismissToast: () => void;
   teachAlias: (skuId: string, newAlias: string) => void;
+  importInventoryItems: (items: InventoryItem[]) => number;
   resetDemoData: () => void;
 }
 
@@ -677,6 +678,26 @@ export const useKiranaStore = create<KiranaState>()(
               : inv
           ),
         }));
+      },
+
+      importInventoryItems: (incoming) => {
+        if (incoming.length === 0) return 0;
+        const state = get();
+        const byId = new Map(state.inventory.map((i) => [i.skuId, i]));
+        for (const item of incoming) {
+          byId.set(item.skuId, item);
+        }
+        set({
+          inventory: Array.from(byId.values()),
+          toast: {
+            id: crypto.randomUUID(),
+            title: `Imported ${incoming.length} Products`,
+            subtitle: "Inventory updated from CSV.",
+            spokenReply: `${incoming.length} items CSV se inventory mein add ho gaye.`,
+            canUndo: false,
+          },
+        });
+        return incoming.length;
       },
 
       resetDemoData: () =>
