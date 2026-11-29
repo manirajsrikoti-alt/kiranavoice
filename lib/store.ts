@@ -63,10 +63,31 @@ export interface ActiveQrModal {
 export type AppTab = "counter" | "pos" | "inventory" | "suppliers" | "reports";
 export type UiVoiceAction = "bill_scan" | "wispr_batch" | "voice_guard" | "export_csv" | null;
 
+export type IndianLanguage =
+  | "hi-IN"
+  | "te-IN"
+  | "ta-IN"
+  | "kn-IN"
+  | "ml-IN"
+  | "mr-IN"
+  | "bn-IN"
+  | "gu-IN"
+  | "pa-IN"
+  | "or-IN"
+  | "en-IN";
+
+export interface ConversationTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
 interface KiranaState {
   storeName: string;
   upiId: string;
-  language: "hi-IN" | "te-IN";
+  language: IndianLanguage;
+  conversationHistory: ConversationTurn[];
+  addConversationTurn: (turn: ConversationTurn) => void;
+  clearConversationHistory: () => void;
   theme: "light" | "dark";
   activeTab: AppTab;
   pendingUiAction: UiVoiceAction;
@@ -85,7 +106,7 @@ interface KiranaState {
   voiceGuardEnabled: boolean;
   wakeWordEnabled: boolean;
 
-  setLanguage: (lang: "hi-IN" | "te-IN") => void;
+  setLanguage: (lang: IndianLanguage) => void;
   toggleTheme: () => void;
   setActiveTab: (tab: AppTab) => void;
   clearPendingUiAction: () => void;
@@ -171,7 +192,8 @@ export const useKiranaStore = create<KiranaState>()(
     (set, get) => ({
       storeName: "Sri Lakshmi Kirana & General Store",
       upiId: "srilakshmikiranam@upi",
-      language: "hi-IN",
+      language: "hi-IN" as IndianLanguage,
+      conversationHistory: [] as ConversationTurn[],
       theme: "light",
       activeTab: "counter",
       pendingUiAction: null,
@@ -190,7 +212,12 @@ export const useKiranaStore = create<KiranaState>()(
       voiceGuardEnabled: false,
       wakeWordEnabled: false,
 
-      setLanguage: (language) => set({ language }),
+      setLanguage: (language) => set({ language, conversationHistory: [] }),
+      addConversationTurn: (turn) =>
+        set((s) => ({
+          conversationHistory: [...s.conversationHistory.slice(-8), turn],
+        })),
+      clearConversationHistory: () => set({ conversationHistory: [] }),
       toggleTheme: () =>
         set((s) => ({ theme: s.theme === "light" ? "dark" : "light" })),
       setActiveTab: (activeTab) => set({ activeTab }),

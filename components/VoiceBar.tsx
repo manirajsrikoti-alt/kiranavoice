@@ -57,7 +57,7 @@ function playAckChime() {
 export async function speakIndianReply(
   text: string,
   muted: boolean,
-  languageCode: "hi-IN" | "te-IN" = "hi-IN"
+  languageCode: string = "hi-IN"
 ): Promise<void> {
   if (muted || !text.trim()) return;
   playAckChime();
@@ -150,6 +150,8 @@ export function VoiceBar() {
   const setVoiceGuardEnabled = useKiranaStore((s) => s.setVoiceGuardEnabled);
   const setWakeWordEnabled = useKiranaStore((s) => s.setWakeWordEnabled);
   const clearPendingUiAction = useKiranaStore((s) => s.clearPendingUiAction);
+  const conversationHistory = useKiranaStore((s) => s.conversationHistory);
+  const addConversationTurn = useKiranaStore((s) => s.addConversationTurn);
 
   function buildStoreContext() {
     const custNames = customers.map((c) => c.name).join(", ");
@@ -192,6 +194,7 @@ export function VoiceBar() {
   const voiceProfilesRef = useRef(voiceProfiles);
   const voiceGuardRef = useRef(voiceGuardEnabled);
   const wakeWordRef = useRef(wakeWordEnabled);
+  const conversationHistoryRef = useRef(conversationHistory);
 
   useEffect(() => {
     languageRef.current = language;
@@ -200,6 +203,7 @@ export function VoiceBar() {
     voiceProfilesRef.current = voiceProfiles;
     voiceGuardRef.current = voiceGuardEnabled;
     wakeWordRef.current = wakeWordEnabled;
+    conversationHistoryRef.current = conversationHistory;
   });
 
   useEffect(() => {
@@ -247,6 +251,15 @@ export function VoiceBar() {
     setSpeakerBadge(options?.matchedSpeaker || null);
 
     const result = applyVoiceCommand(data.parsed);
+
+    // Save conversation turn to context buffer
+    if (data.transcript) {
+      addConversationTurn({ role: "user", content: data.transcript });
+    }
+    if (result.spokenReply) {
+      addConversationTurn({ role: "assistant", content: result.spokenReply });
+    }
+
     if (data.parsed.intent === "NAVIGATE_ACTION") {
       const act = data.parsed.navigationAction;
       if (act === "bill_scan" || act === "wispr_batch" || act === "voice_guard") {
@@ -271,6 +284,7 @@ export function VoiceBar() {
       form.append("audio", file);
       form.append("language", languageRef.current);
       form.append("context", buildStoreContextRef.current());
+      form.append("history", JSON.stringify(conversationHistoryRef.current.slice(-6)));
       const res = await fetch("/api/voice-command", {
         method: "POST",
         body: form,
@@ -453,6 +467,7 @@ export function VoiceBar() {
           text: clean,
           language,
           context: buildStoreContext(),
+          history: conversationHistory.slice(-6),
         }),
       });
       const data = await res.json();
@@ -526,6 +541,7 @@ export function VoiceBar() {
           text: clean,
           language,
           context: buildStoreContext(),
+          history: conversationHistory.slice(-6),
         }),
       });
       const data = (await res.json()) as {

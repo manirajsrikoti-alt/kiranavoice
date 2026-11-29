@@ -414,29 +414,38 @@ export default function HomePage() {
         </div>
 
         <div className="space-y-2.5 pt-4 border-t border-white/10">
-          <div className="inline-flex w-full rounded-xl bg-slate-900 p-0.5 border border-white/10">
-            <button
-              type="button"
-              onClick={() => setLanguage("hi-IN")}
-              className={`flex-1 py-1.5 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
-                language === "hi-IN"
-                  ? "bg-emerald-500 text-slate-950"
-                  : "text-slate-300 hover:text-white"
-              }`}
-            >
-              Hinglish
-            </button>
-            <button
-              type="button"
-              onClick={() => setLanguage("te-IN")}
-              className={`flex-1 py-1.5 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
-                language === "te-IN"
-                  ? "bg-emerald-500 text-slate-950"
-                  : "text-slate-300 hover:text-white"
-              }`}
-            >
-              తెలుగు (TS)
-            </button>
+          {/* Language Selection */}
+          <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1 flex items-center gap-1.5">
+            🌐 Language
+          </div>
+          <div className="grid grid-cols-2 gap-1">
+            {([
+              { code: "hi-IN", label: "हिंदी", sub: "Hinglish" },
+              { code: "te-IN", label: "తెలుగు", sub: "Telugu" },
+              { code: "ta-IN", label: "தமிழ்", sub: "Tamil" },
+              { code: "kn-IN", label: "ಕನ್ನಡ", sub: "Kannada" },
+              { code: "ml-IN", label: "മലയാളം", sub: "Malayalam" },
+              { code: "mr-IN", label: "मराठी", sub: "Marathi" },
+              { code: "bn-IN", label: "বাংলা", sub: "Bengali" },
+              { code: "gu-IN", label: "ગુજરાતી", sub: "Gujarati" },
+              { code: "pa-IN", label: "ਪੰਜਾਬੀ", sub: "Punjabi" },
+              { code: "or-IN", label: "ଓଡ଼ିଆ", sub: "Odia" },
+              { code: "en-IN", label: "English", sub: "Indian Eng" },
+            ] as const).map(({ code, label, sub }) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => setLanguage(code)}
+                className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold transition cursor-pointer flex flex-col items-center leading-tight ${
+                  language === code
+                    ? "bg-emerald-500 text-slate-950"
+                    : "bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white border border-white/10"
+                }`}
+              >
+                <span className="text-sm">{label}</span>
+                <span className="text-[9px] opacity-75">{sub}</span>
+              </button>
+            ))}
           </div>
 
           <div className="flex items-center justify-between gap-2">

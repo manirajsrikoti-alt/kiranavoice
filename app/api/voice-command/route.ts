@@ -72,7 +72,7 @@ const SARVAM_KEYTERMS = [
 
 async function transcribeWithSarvam(
   audioFile: File,
-  activeLanguage: "hi-IN" | "te-IN"
+  activeLanguage: string
 ): Promise<string | null> {
   const sarvamKey = process.env.SARVAM_API_KEY;
   if (!sarvamKey) return null;
@@ -114,18 +114,26 @@ async function transcribeWithSarvam(
 
 async function transcribeWithGroq(
   audioFile: File,
-  activeLanguage: "hi-IN" | "te-IN"
+  activeLanguage: string
 ): Promise<{ transcript: string; lowAsrConfidence: boolean }> {
   const groqKey = process.env.GROQ_API_KEY;
   if (!groqKey) {
     throw new Error("Neither SARVAM_API_KEY nor GROQ_API_KEY succeeded");
   }
 
+  // Map language code to Whisper 2-letter code
+  const langMap: Record<string, string> = {
+    "te-IN": "te", "ta-IN": "ta", "kn-IN": "kn", "ml-IN": "ml",
+    "mr-IN": "mr", "bn-IN": "bn", "gu-IN": "gu", "pa-IN": "pa",
+    "or-IN": "or", "en-IN": "en",
+  };
+  const whisperLang = langMap[activeLanguage] ?? "hi";
+
   const groq = new Groq({ apiKey: groqKey });
   const transcription = await groq.audio.transcriptions.create({
     file: audioFile,
     model: "whisper-large-v3",
-    language: activeLanguage === "te-IN" ? "te" : "hi",
+    language: whisperLang,
     temperature: 0,
     response_format: "verbose_json",
     prompt: WHISPER_PROMPT,
@@ -152,7 +160,7 @@ async function transcribeWithGroq(
 
 function tryFastNavParse(
   transcript: string,
-  activeLanguage: "hi-IN" | "te-IN"
+  activeLanguage: string
 ): VoiceCommandPayload | null {
   const t = transcript.toLowerCase().trim();
   const isTe = activeLanguage === "te-IN";
@@ -339,24 +347,33 @@ async function parseWithGroqFast(
   }
 }
 
+const INDIAN_LANGS = ["hi-IN","te-IN","ta-IN","kn-IN","ml-IN","mr-IN","bn-IN","gu-IN","pa-IN","or-IN","en-IN"] as const;
+type IndianLang = typeof INDIAN_LANGS[number];
+function isIndianLang(s: string): s is IndianLang { return (INDIAN_LANGS as readonly string[]).includes(s); }
+
 export async function POST(req: NextRequest) {
   try {
     const contentType = req.headers.get("content-type") || "";
     let transcript = "";
     let lowAsrConfidence = false;
-    let activeLanguage: "hi-IN" | "te-IN" = "hi-IN";
+    let activeLanguage: IndianLang = "hi-IN";
     let contextHint = "";
+    let conversationHistory: Array<{ role: "user" | "assistant"; content: string }> = [];
     let asrEngine: "sarvam" | "groq" | "text" = "text";
 
     if (contentType.includes("multipart/form-data")) {
       const formData = await req.formData();
       const langField = formData.get("language");
-      if (typeof langField === "string" && (langField === "te-IN" || langField === "hi-IN")) {
+      if (typeof langField === "string" && isIndianLang(langField)) {
         activeLanguage = langField;
       }
       const ctxField = formData.get("context");
       if (typeof ctxField === "string") {
         contextHint = ctxField;
+      }
+      const histField = formData.get("history");
+      if (typeof histField === "string") {
+        try { conversationHistory = JSON.parse(histField) || []; } catch { /* ignore */ }
       }
       const audioFile = formData.get("audio");
       if (!(audioFile instanceof File)) {
@@ -381,13 +398,17 @@ export async function POST(req: NextRequest) {
         text?: string;
         language?: string;
         context?: string;
+        history?: Array<{ role: "user" | "assistant"; content: string }>;
       };
       transcript = body.text?.trim() || "";
-      if (body.language === "te-IN" || body.language === "hi-IN") {
+      if (typeof body.language === "string" && isIndianLang(body.language)) {
         activeLanguage = body.language;
       }
       if (typeof body.context === "string") {
         contextHint = body.context;
+      }
+      if (Array.isArray(body.history)) {
+        conversationHistory = body.history;
       }
     }
 
@@ -409,7 +430,13 @@ export async function POST(req: NextRequest) {
     }
 
     const todayStr = new Date().toISOString().slice(0, 10);
-    const fullPrompt = `Current date: ${todayStr}\nActive language mode: ${activeLanguage}\nLow ASR confidence flag: ${lowAsrConfidence}\n${contextHint ? `Store catalog & customers:\n${contextHint}\n` : ""}Transcript: "${transcript}"`;
+    // Build conversation context string from prior turns
+    const historyStr = conversationHistory.length > 0
+      ? "\nPrior conversation (most recent last):\n" +
+        conversationHistory.map((t) => `${t.role === "user" ? "User" : "Assistant"}: ${t.content}`).join("\n") +
+        "\n"
+      : "";
+    const fullPrompt = `Current date: ${todayStr}\nActive language mode: ${activeLanguage}\nLow ASR confidence flag: ${lowAsrConfidence}\n${contextHint ? `Store catalog & customers:\n${contextHint}\n` : ""}${historyStr}Transcript: "${transcript}"`;
 
     const groqParsed = await parseWithGroqFast(fullPrompt);
     if (groqParsed) {
