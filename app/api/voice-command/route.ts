@@ -4,6 +4,7 @@ import { generateText, Output } from "ai";
 import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
 import { fromNodeProviderChain } from "@aws-sdk/credential-providers";
 import { VoiceCommandPayload, VoiceCommandSchema } from "@/lib/types";
+import { getLangMeta, getReplies } from "@/lib/i18n";
 
 export const maxDuration = 30;
 
@@ -42,9 +43,9 @@ Rules:
    - APPLY_DISCOUNT: Applying clearance discount on an expiring item ("Bread par 20% discount laga do", "Amul butter pe 15 percent off karo"). Set discountPercent and items[0].name.
    - NAVIGATE_ACTION: User asks to open a page/tab, switch theme/language, or trigger a UI tool ("take me to inventory", "open quick pos billing", "open pos", "open reports", "show suppliers", "go back to counter", "switch to night mode", "morning mode", "switch to telugu", "open bill scan", "open wispr batch", "export csv"). Set navigationAction accordingly (use "pos" for billing/POS pad).
    - ADD_SUPPLIER: User asks to add a new wholesale supplier ("Naya supplier add karo Balaji Agencies phone 9848011223"). Set supplierName and supplierPhone.
-4. If the transcript is ambiguous (e.g. unclear number/item in an actual shop command), set needsClarification=true and ask a short question in the active language.
+4. If the transcript is ambiguous (e.g. unclear number/item in an actual shop command), set needsClarification=true and ask a short question strictly in the active selected language.
 5. If the transcript is background customer chatter, murmuring, or casual talk with NO clear kirana sale, udhaar, payment, stock purchase, expense, or store query, set intent="UNKNOWN", needsClarification=false, and spokenReply="".
-6. Write spokenReply in natural Telangana Tenglish if active language is te-IN (or if the user spoke Telugu), otherwise in natural Hinglish.`;
+6. STRICT LANGUAGE RULE: Follow the "Language output rule" provided in the user message for spokenReply and clarificationQuestion. Never mix Hindi/Hinglish words when the active language is not hi-IN (for example, Tamil must be pure Tamil script, Indian English must be pure English, Kannada must be pure Kannada script, etc.).`;
 
 const SARVAM_KEYTERMS = [
   "udhaar",
@@ -163,7 +164,7 @@ function tryFastNavParse(
   activeLanguage: string
 ): VoiceCommandPayload | null {
   const t = transcript.toLowerCase().trim();
-  const isTe = activeLanguage === "te-IN";
+  const r = getReplies(activeLanguage);
 
   // Only match clear navigation/UI commands without numbers/items so billing sentences still hit NLU
   const hasDigits = /\d/.test(t);
@@ -172,86 +173,72 @@ function tryFastNavParse(
   const navMap: Array<{
     patterns: string[];
     action: NonNullable<VoiceCommandPayload["navigationAction"]>;
-    replyHi: string;
-    replyTe: string;
+    reply: string;
   }> = [
     {
       patterns: ["inventory", "stock list", "stock page"],
       action: "inventory",
-      replyHi: "Inventory khol diya hai.",
-      replyTe: "Inventory open chesamu.",
+      reply: r.navOpened("Inventory"),
     },
     {
       patterns: ["quick pos", "pos billing", "open pos", "billing pad", "open billing"],
       action: "pos",
-      replyHi: "Quick POS Billing khol diya hai.",
-      replyTe: "Quick POS Billing open chesamu.",
+      reply: r.navOpened("Quick POS Billing"),
     },
     {
       patterns: ["supplier", "suppliers", "wholesaler"],
       action: "suppliers",
-      replyHi: "Suppliers khol diya hai.",
-      replyTe: "Suppliers open chesamu.",
+      reply: r.navOpened("Suppliers"),
     },
     {
       patterns: ["report", "reports", "analytics", "power bi", "charts"],
       action: "reports",
-      replyHi: "Reports khol diya hai.",
-      replyTe: "Reports open chesamu.",
+      reply: r.navOpened("Reports"),
     },
     {
       patterns: ["counter", "home page", "khata page", "main page"],
       action: "counter",
-      replyHi: "Counter khol diya hai.",
-      replyTe: "Counter open chesamu.",
+      reply: r.navOpened("Counter"),
     },
     {
       patterns: ["night mode", "dark mode"],
       action: "night_mode",
-      replyHi: "Night mode on ho gaya.",
-      replyTe: "Night mode on chesamu.",
+      reply: r.nightModeOn,
     },
     {
       patterns: ["morning mode", "light mode", "day mode"],
       action: "morning_mode",
-      replyHi: "Morning mode on ho gaya.",
-      replyTe: "Morning mode on chesamu.",
+      reply: r.morningModeOn,
     },
     {
       patterns: ["switch to telugu", "telugu mode"],
       action: "lang_te",
-      replyHi: "Telangana Telugu mode on chesamu.",
-      replyTe: "Telangana Telugu mode on chesamu.",
+      reply: getReplies("te-IN").langSwitched("Telangana Telugu"),
     },
     {
       patterns: ["switch to hinglish", "switch to hindi", "hindi mode", "hinglish mode"],
       action: "lang_hi",
-      replyHi: "Hinglish mode on ho gaya.",
-      replyTe: "Hinglish mode on ho gaya.",
+      reply: getReplies("hi-IN").langSwitched("Hinglish"),
     },
     {
       patterns: ["bill scan", "scan bill", "camera bill"],
       action: "bill_scan",
-      replyHi: "Bill scan khol diya hai.",
-      replyTe: "Bill scan open chesamu.",
+      reply: r.toolOpened("Bill Scan"),
     },
     {
       patterns: ["wispr batch", "batch note"],
       action: "wispr_batch",
-      replyHi: "Wispr batch khol diya hai.",
-      replyTe: "Wispr batch open chesamu.",
+      reply: r.toolOpened("Wispr Batch"),
     },
     {
       patterns: ["voice guard", "voiceprint"],
       action: "voice_guard",
-      replyHi: "Voice guard khol diya hai.",
-      replyTe: "Voice guard open chesamu.",
+      reply: r.toolOpened("Voice Guard"),
     },
     {
       patterns: ["export csv", "download csv"],
       action: "export_csv",
-      replyHi: "Inventory CSV download ho rahi hai.",
-      replyTe: "Inventory CSV download avutundi.",
+      reply: r.toolOpened("Inventory CSV Export"),
     },
   ];
 
@@ -269,7 +256,7 @@ function tryFastNavParse(
           needsClarification: false,
           items: [],
           navigationAction: entry.action,
-          spokenReply: isTe ? entry.replyTe : entry.replyHi,
+          spokenReply: entry.reply,
         };
       }
     }
@@ -430,13 +417,14 @@ export async function POST(req: NextRequest) {
     }
 
     const todayStr = new Date().toISOString().slice(0, 10);
+    const langMeta = getLangMeta(activeLanguage);
     // Build conversation context string from prior turns
     const historyStr = conversationHistory.length > 0
       ? "\nPrior conversation (most recent last):\n" +
         conversationHistory.map((t) => `${t.role === "user" ? "User" : "Assistant"}: ${t.content}`).join("\n") +
         "\n"
       : "";
-    const fullPrompt = `Current date: ${todayStr}\nActive language mode: ${activeLanguage}\nLow ASR confidence flag: ${lowAsrConfidence}\n${contextHint ? `Store catalog & customers:\n${contextHint}\n` : ""}${historyStr}Transcript: "${transcript}"`;
+    const fullPrompt = `Current date: ${todayStr}\nActive language mode: ${langMeta.name} (${activeLanguage})\nLanguage output rule: ${langMeta.nluRule}\nLow ASR confidence flag: ${lowAsrConfidence}\n${contextHint ? `Store catalog & customers:\n${contextHint}\n` : ""}${historyStr}Transcript: "${transcript}"`;
 
     const groqParsed = await parseWithGroqFast(fullPrompt);
     if (groqParsed) {

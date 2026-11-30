@@ -11,6 +11,8 @@ import {
 } from "./types";
 import { VoiceProfile } from "./voiceprint";
 import { computeStockPrediction } from "./analytics";
+import { getLangMeta, getReplies, type IndianLanguage } from "./i18n";
+export type { IndianLanguage } from "./i18n";
 import {
   SEED_CUSTOMERS,
   SEED_INVENTORY,
@@ -64,19 +66,6 @@ export interface ActiveQrModal {
 
 export type AppTab = "counter" | "pos" | "inventory" | "suppliers" | "reports";
 export type UiVoiceAction = "bill_scan" | "wispr_batch" | "voice_guard" | "export_csv" | null;
-
-export type IndianLanguage =
-  | "hi-IN"
-  | "te-IN"
-  | "ta-IN"
-  | "kn-IN"
-  | "ml-IN"
-  | "mr-IN"
-  | "bn-IN"
-  | "gu-IN"
-  | "pa-IN"
-  | "or-IN"
-  | "en-IN";
 
 export interface ConversationTurn {
   role: "user" | "assistant";
@@ -238,7 +227,7 @@ export const useKiranaStore = create<KiranaState>()(
         const state = get();
         const qr = state.activeQr;
         if (!qr) return "";
-        const isTe = state.language === "te-IN";
+        const r = getReplies(state.language);
 
         if (qr.customerId) {
           const reply = state.applyVoiceCommand(
@@ -273,9 +262,7 @@ export const useKiranaStore = create<KiranaState>()(
           note: qr.note || qr.title,
           timestamp: new Date().toISOString(),
         };
-        const reply = isTe
-          ? `₹${qr.amount} UPI payment vachindi.`
-          : `₹${qr.amount} UPI payment mil gaya hai.`;
+        const reply = r.qrPaid(qr.amount);
         set({
           activeQr: null,
           transactions: [txn, ...state.transactions],
@@ -293,7 +280,7 @@ export const useKiranaStore = create<KiranaState>()(
 
       getShopBriefing: () => {
         const state = get();
-        const isTe = state.language === "te-IN";
+        const r = getReplies(state.language);
         const today = todayIso();
         const expiring = state.inventory.filter((i) => {
           if (!i.expiryDate) return false;
@@ -336,37 +323,29 @@ export const useKiranaStore = create<KiranaState>()(
             ? predictedSoon
                 .slice(0, 2)
                 .map((x) =>
-                  isTe
-                    ? `${x.item.canonicalName} ${x.pred.daysLeft} days lo ayipothundi (${x.item.stockQty} ${x.item.unitType} undi)`
-                    : `${x.item.canonicalName} ${x.pred.daysLeft} din mein khatam hogi (${x.item.stockQty} ${x.item.unitType} bachi hai)`
+                  r.predItem(
+                    x.item.canonicalName,
+                    x.pred.daysLeft ?? 0,
+                    x.item.stockQty,
+                    x.item.unitType
+                  )
                 )
                 .join(". ") + ". "
             : "";
 
-        const reply = isTe
-          ? `Namaskaram! ${
-              expiring.length > 0
-                ? `${expiring.length} items (${expNames}) tvaralo expire avtunnayi, mundu shelf lo pettandi. `
-                : ""
-            }${predSnippet}${
-              low.length > 0 && predictedSoon.length === 0
-                ? `${low.length} items (${lowNames}) stock takkuva undi. `
-                : ""
-            }Motham customer baaki ₹${totalUdhaar} undi.`
-          : `Namaste! ${
-              expiring.length > 0
-                ? `${expiring.length} items (${expNames}) jaldi expire hone wale hain, inhe aage rakhein. `
-                : ""
-            }${predSnippet}${
-              low.length > 0 && predictedSoon.length === 0
-                ? `${low.length} items (${lowNames}) low stock hain. `
-                : ""
-            }Total customer udhaar ₹${totalUdhaar} baaki hai.`;
+        const reply = r.briefing({
+          expiringCount: expiring.length,
+          expNames,
+          predText: predSnippet,
+          lowCount: low.length,
+          lowNames,
+          totalUdhaar,
+        });
 
         set({
           toast: {
             id: crypto.randomUUID(),
-            title: isTe ? "Shop Briefing (TS)" : "Shop Briefing",
+            title: `Shop Briefing (${getLangMeta(state.language).name})`,
             subtitle: reply,
             spokenReply: reply,
             canUndo: false,
@@ -377,7 +356,7 @@ export const useKiranaStore = create<KiranaState>()(
 
       applyClearanceDiscount: (skuId, discountPct) => {
         const state = get();
-        const isTe = state.language === "te-IN";
+        const r = getReplies(state.language);
         const target = state.inventory.find((i) => i.skuId === skuId);
         if (!target) return "";
         const snapshot: StoreSnapshot = {
@@ -393,9 +372,7 @@ export const useKiranaStore = create<KiranaState>()(
         const updatedInv = state.inventory.map((i) =>
           i.skuId === skuId ? { ...i, sellingPrice: newSell } : i
         );
-        const reply = isTe
-          ? `${target.canonicalName} meeda ${discountPct}% discount pettamu, kotha rate ₹${newSell}.`
-          : `${target.canonicalName} par ${discountPct}% discount laga diya, naya rate ₹${newSell}.`;
+        const reply = r.discountApplied(target.canonicalName, discountPct, newSell);
         set({
           inventory: updatedInv,
           lastSnapshot: snapshot,
@@ -413,7 +390,7 @@ export const useKiranaStore = create<KiranaState>()(
       addCartTransaction: (cartItems, mode, customerId) => {
         const state = get();
         if (cartItems.length === 0) return "";
-        const isTe = state.language === "te-IN";
+        const r = getReplies(state.language);
         const snapshot: StoreSnapshot = {
           customers: structuredClone(state.customers),
           inventory: structuredClone(state.inventory),
@@ -479,12 +456,8 @@ export const useKiranaStore = create<KiranaState>()(
 
         const reply =
           mode === "SALE_UDHAAR" && cust
-            ? isTe
-              ? `${cust.name} khata lo ₹${totalAmount} raasamu.`
-              : `${cust.name} ke khate mein ₹${totalAmount} likh diye.`
-            : isTe
-              ? `₹${totalAmount} bill complete ayindi.`
-              : `₹${totalAmount} ka bill ban gaya.`;
+            ? r.cartUdhaar(cust.name, totalAmount)
+            : r.cartBill(totalAmount);
 
         set({
           customers: updatedCustomers,
@@ -514,7 +487,7 @@ export const useKiranaStore = create<KiranaState>()(
 
       applyVoiceCommand: (payload, resolvedCustomerId) => {
         const state = get();
-        const isTe = state.language === "te-IN";
+        const r = getReplies(state.language);
         const snapshot: StoreSnapshot = {
           customers: structuredClone(state.customers),
           inventory: structuredClone(state.inventory),
@@ -545,9 +518,7 @@ export const useKiranaStore = create<KiranaState>()(
             ? state.suppliers.find((s) => s.id === sku.supplierId)
             : state.suppliers[0];
           const reply = sku && sup
-            ? isTe
-              ? `${sku.canonicalName} last supplier ${sup.name}, cost ₹${sku.costPrice}/${sku.unitType} undi.`
-              : `${sku.canonicalName} ka last supplier ${sup.name} hai, cost ₹${sku.costPrice}/${sku.unitType}.`
+            ? r.supplierRecall(sku.canonicalName, sup.name, sku.costPrice, sku.unitType)
             : payload.spokenReply;
           set({
             toast: {
@@ -573,19 +544,15 @@ export const useKiranaStore = create<KiranaState>()(
                 candidates: matches.slice(0, 3),
               },
             });
-            const q = `${matches[0].name} ya ${matches[1].name}?`;
+            const q = r.askChoice(matches[0].name, matches[1].name);
             return { spokenReply: q, needsInput: true };
           }
           const cust = resolvedCustomerId
             ? state.customers.find((c) => c.id === resolvedCustomerId)
             : matches[0];
           const reply = cust
-            ? isTe
-              ? `${cust.name} motham baaki ₹${cust.totalUdhaar} undi.`
-              : `${cust.name} ka total udhaar ₹${cust.totalUdhaar} hai.`
-            : isTe
-              ? "Customer khata lo dorakaledu."
-              : "Customer khata mein nahi mila.";
+            ? r.customerUdhaar(cust.name, cust.totalUdhaar)
+            : r.customerNotFound();
           set({
             toast: {
               id: crypto.randomUUID(),
@@ -613,13 +580,11 @@ export const useKiranaStore = create<KiranaState>()(
             .filter((t) => t.type === "SALE_UDHAAR")
             .reduce((s, t) => s + t.totalAmount, 0);
           const profit = todayTxns.reduce((s, t) => s + t.netProfit, 0);
-          const reply = isTe
-            ? `Ivala sale: Cash ₹${cash}, UPI ₹${upi}, Baaki ₹${udhaar}. Net profit ₹${profit}.`
-            : `Aaj ki sale: Cash ₹${cash}, UPI ₹${upi}, Udhaar ₹${udhaar}. Net profit ₹${profit}.`;
+          const reply = r.analytics(cash, upi, udhaar, profit);
           set({
             toast: {
               id: crypto.randomUUID(),
-              title: "Aaj Ka Hisab",
+              title: "Daily Analytics",
               subtitle: reply,
               spokenReply: reply,
               canUndo: false,
@@ -646,7 +611,7 @@ export const useKiranaStore = create<KiranaState>()(
               },
             });
             return {
-              spokenReply: `${matches[0].name} ya ${matches[1].name}?`,
+              spokenReply: r.askChoice(matches[0].name, matches[1].name),
               needsInput: true,
             };
           }
@@ -657,9 +622,7 @@ export const useKiranaStore = create<KiranaState>()(
           const title = cust
             ? `${cust.name} · Udhaar Payment`
             : "Counter UPI Payment";
-          const reply = isTe
-            ? `₹${amt} UPI QR code screen meeda undi.`
-            : `₹${amt} ka UPI QR code screen par dikhaya gaya hai.`;
+          const reply = r.qrShown(amt);
           set({
             activeQr: {
               title,
@@ -678,10 +641,7 @@ export const useKiranaStore = create<KiranaState>()(
             ? findInventoryMatch(state.inventory, itemQuery)
             : undefined;
           if (!sku) {
-            const reply = isTe
-              ? "Item inventory lo dorakaledu."
-              : "Item inventory mein nahi mila.";
-            return { spokenReply: reply };
+            return { spokenReply: r.itemNotFound };
           }
           const pct = payload.discountPercent || 20;
           const reply = get().applyClearanceDiscount(sku.skuId, pct);
@@ -690,26 +650,26 @@ export const useKiranaStore = create<KiranaState>()(
 
         if (payload.intent === "NAVIGATE_ACTION") {
           const act = payload.navigationAction;
-          let reply = payload.spokenReply || "Done.";
+          let reply = payload.spokenReply || r.navOpened("Page");
           if (act === "counter" || act === "pos" || act === "inventory" || act === "suppliers" || act === "reports") {
             set({ activeTab: act });
             const label = act === "pos" ? "Quick POS Billing" : act;
-            reply = payload.spokenReply || (isTe ? `${label} open chesamu.` : `${label} khol diya hai.`);
+            reply = payload.spokenReply || r.navOpened(label);
           } else if (act === "night_mode") {
             set({ theme: "dark" });
-            reply = payload.spokenReply || "Night mode on ho gaya.";
+            reply = payload.spokenReply || r.nightModeOn;
           } else if (act === "morning_mode") {
             set({ theme: "light" });
-            reply = payload.spokenReply || "Morning mode on ho gaya.";
+            reply = payload.spokenReply || r.morningModeOn;
           } else if (act === "lang_te") {
             set({ language: "te-IN" });
-            reply = "Telangana Telugu mode on chesamu.";
+            reply = getReplies("te-IN").langSwitched("Telangana Telugu");
           } else if (act === "lang_hi") {
             set({ language: "hi-IN" });
-            reply = "Hinglish mode on ho gaya.";
+            reply = getReplies("hi-IN").langSwitched("Hinglish");
           } else if (act === "bill_scan" || act === "wispr_batch" || act === "voice_guard" || act === "export_csv") {
             set({ pendingUiAction: act });
-            reply = payload.spokenReply || `${act.replace("_", " ")} khol diya hai.`;
+            reply = payload.spokenReply || r.toolOpened(act.replace("_", " "));
           }
           set({
             toast: {
@@ -725,9 +685,7 @@ export const useKiranaStore = create<KiranaState>()(
 
         if (payload.intent === "ADD_SUPPLIER") {
           if (!payload.supplierName?.trim()) {
-            const q = isTe
-              ? "Supplier peru cheppandi."
-              : "Supplier ka naam bolein.";
+            const q = payload.clarificationQuestion || r.askCustomerName;
             return { spokenReply: q, needsInput: true };
           }
           const reply = get().addSupplier(
@@ -755,7 +713,7 @@ export const useKiranaStore = create<KiranaState>()(
                   candidates: matches.slice(0, 3),
                 },
               });
-              const q = `${matches[0].name} ya ${matches[1].name}?`;
+              const q = r.askChoice(matches[0].name, matches[1].name);
               return { spokenReply: q, needsInput: true };
             }
             targetCustomer = matches[0];
@@ -767,21 +725,15 @@ export const useKiranaStore = create<KiranaState>()(
                     customerName: payload.customerName,
                   },
                 });
-                const q = isTe
-                  ? `${payload.customerName} kotha customer — mobile number cheppandi.`
-                  : `${payload.customerName} naya customer hai — mobile number daalein.`;
+                const q = r.askNewCustomerPhone(payload.customerName);
                 return { spokenReply: q, needsInput: true };
               }
               return {
-                spokenReply: isTe
-                  ? `${payload.customerName} khata lo dorakaledu.`
-                  : `${payload.customerName} khata mein nahi mila.`,
+                spokenReply: r.customerNotFound(payload.customerName),
               };
             }
           } else if (payload.intent === "SALE_UDHAAR") {
-            const q = isTe
-              ? "Yevariki khata lo rayali? Customer peru cheppandi."
-              : "Kis customer ke khate mein likhna hai? Naam bolein.";
+            const q = r.askCustomerName;
             set({
               toast: {
                 id: crypto.randomUUID(),
@@ -800,7 +752,7 @@ export const useKiranaStore = create<KiranaState>()(
         if (payload.intent === "PAYMENT_RECEIVED") {
           const amt = payload.amount || 0;
           if (!targetCustomer || amt <= 0) {
-            return { spokenReply: "Customer aur amount clear nahi hua." };
+            return { spokenReply: r.unclearCustomerOrAmount };
           }
           const updatedCustomers = state.customers.map((c) =>
             c.id === targetCustomer!.id
@@ -823,16 +775,14 @@ export const useKiranaStore = create<KiranaState>()(
             note: payload.paymentMode || "UPI",
             timestamp: new Date().toISOString(),
           };
-          const reply = isTe
-            ? `${targetCustomer.name} ₹${amt} kattaru, baki ₹${newBalance} undi.`
-            : `${targetCustomer.name} ke ₹${amt} jama ho gaye, ab baki udhaar ₹${newBalance} hai.`;
+          const reply = r.paymentReceived(targetCustomer.name, amt, newBalance);
           set({
             customers: updatedCustomers,
             transactions: [txn, ...state.transactions],
             lastSnapshot: snapshot,
             toast: {
               id: crypto.randomUUID(),
-              title: `Payment Jama · ₹${amt}`,
+              title: `Payment Received · ₹${amt}`,
               subtitle: `${targetCustomer.name} · Remaining Udhaar ₹${newBalance}`,
               spokenReply: reply,
               canUndo: true,
@@ -853,9 +803,7 @@ export const useKiranaStore = create<KiranaState>()(
             note: payload.note || "Shop expense",
             timestamp: new Date().toISOString(),
           };
-          const reply = isTe
-            ? `Galla nundi ₹${amt} kharchu (${txn.note}) raasamu.`
-            : `Galla se ₹${amt} kharch (${txn.note}) likh liya hai.`;
+          const reply = r.expenseLogged(amt, txn.note || "Shop expense");
           set({
             transactions: [txn, ...state.transactions],
             lastSnapshot: snapshot,
@@ -968,7 +916,10 @@ export const useKiranaStore = create<KiranaState>()(
 
           const reply =
             payload.spokenReply ||
-            `${sup.name} se ${txnItems.map((i) => `${i.qty} ${i.name}`).join(", ")} stock mein add ho gaya.`;
+            r.purchaseStock(
+              sup.name,
+              txnItems.map((i) => `${i.qty} ${i.name}`).join(", ")
+            );
 
           set({
             inventory: updatedInv,
@@ -1010,7 +961,7 @@ export const useKiranaStore = create<KiranaState>()(
                   unit: item.unit,
                 },
               });
-              const q = `${item.name} naya item hai—selling rate kya rakhna hai?`;
+              const q = r.askNewItemPrice(item.name);
               return { spokenReply: q, needsInput: true };
             }
 
@@ -1047,9 +998,7 @@ export const useKiranaStore = create<KiranaState>()(
           }
 
           if (totalAmount <= 0) {
-            const q = isTe
-              ? "Amount leda items clear ga cheppandi."
-              : "Amount ya items clear nahi hue, phir se bolein.";
+            const q = payload.clarificationQuestion || r.fallbackUnclear;
             set({
               toast: {
                 id: crypto.randomUUID(),
@@ -1090,12 +1039,11 @@ export const useKiranaStore = create<KiranaState>()(
 
           const reply =
             payload.intent === "SALE_UDHAAR" && targetCustomer
-              ? isTe
-                ? `${targetCustomer.name} khata lo ₹${totalAmount} raasamu, motham baaki ₹${newUdhaar} undi.`
-                : `${targetCustomer.name} ke khate mein ₹${totalAmount} likh diye, ab total udhaar ₹${newUdhaar} hai.`
-              : isTe
-                ? `₹${totalAmount} ${payload.intent === "SALE_UPI" ? "UPI" : "Cash"} sale raasamu.`
-                : `₹${totalAmount} ${payload.intent === "SALE_UPI" ? "UPI" : "Cash"} sale darj ho gayi.`;
+              ? r.saleUdhaar(targetCustomer.name, totalAmount, newUdhaar)
+              : r.saleCounter(
+                  totalAmount,
+                  payload.intent === "SALE_UPI" ? "UPI" : "Cash"
+                );
 
           set({
             customers: updatedCustomers,
@@ -1138,11 +1086,11 @@ export const useKiranaStore = create<KiranaState>()(
           return { spokenReply: reply };
         }
 
-        const fallback = payload.spokenReply || "Samajh nahi aaya, phir se bolein.";
+        const fallback = payload.spokenReply || r.fallbackUnclear;
         set({
           toast: {
             id: crypto.randomUUID(),
-            title: "Samajh Nahi Aaya",
+            title: "Voice Command",
             subtitle: fallback,
             spokenReply: fallback,
             canUndo: false,
@@ -1221,6 +1169,8 @@ export const useKiranaStore = create<KiranaState>()(
       undoLastTransaction: () => {
         const snap = get().lastSnapshot;
         if (!snap) return;
+        const r = getReplies(get().language);
+        const undoneMsg = r.undone;
         set({
           customers: snap.customers,
           inventory: snap.inventory,
@@ -1230,8 +1180,8 @@ export const useKiranaStore = create<KiranaState>()(
           toast: {
             id: crypto.randomUUID(),
             title: "Entry Undone",
-            subtitle: "Pichli entry wapas hata di gayi hai.",
-            spokenReply: "Pichli entry undo kar di gayi hai.",
+            subtitle: undoneMsg,
+            spokenReply: undoneMsg,
             canUndo: false,
           },
         });
@@ -1258,14 +1208,12 @@ export const useKiranaStore = create<KiranaState>()(
         const formattedPhone =
           digits.length === 10 ? `91${digits}` : digits || "919800000000";
         const state = get();
-        const isTe = state.language === "te-IN";
+        const r = getReplies(state.language);
         const exists = state.suppliers.find(
           (s) => s.name.toLowerCase() === cleanName.toLowerCase()
         );
         if (exists) {
-          const reply = isTe
-            ? `${exists.name} supplier already list lo undi.`
-            : `${exists.name} supplier list mein pehle se hai.`;
+          const reply = r.supplierExists(exists.name);
           set({
             toast: {
               id: crypto.randomUUID(),
@@ -1283,9 +1231,7 @@ export const useKiranaStore = create<KiranaState>()(
           phone: formattedPhone,
           payableDue: 0,
         };
-        const reply = isTe
-          ? `${cleanName} supplier list lo add chesamu.`
-          : `${cleanName} ko supplier list mein add kar diya hai.`;
+        const reply = r.supplierAdded(cleanName);
         set({
           suppliers: [...state.suppliers, newSup],
           activeTab: "suppliers",
@@ -1303,6 +1249,7 @@ export const useKiranaStore = create<KiranaState>()(
       importInventoryItems: (incoming) => {
         if (incoming.length === 0) return 0;
         const state = get();
+        const r = getReplies(state.language);
         const byId = new Map(state.inventory.map((i) => [i.skuId, i]));
         for (const item of incoming) {
           byId.set(item.skuId, item);
@@ -1313,7 +1260,7 @@ export const useKiranaStore = create<KiranaState>()(
             id: crypto.randomUUID(),
             title: `Imported ${incoming.length} Products`,
             subtitle: "Inventory updated from CSV.",
-            spokenReply: `${incoming.length} items CSV se inventory mein add ho gaye.`,
+            spokenReply: r.csvImported(incoming.length),
             canUndo: false,
           },
         });

@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { useKiranaStore } from "@/lib/store";
 import { computeCustomerRisk, computeStockPrediction } from "@/lib/analytics";
+import { getLangMeta } from "@/lib/i18n";
 import { inventoryToCsv, parseInventoryCsv } from "@/lib/csv";
 import { VoiceBar, speakIndianReply } from "@/components/VoiceBar";
 import { Modals } from "@/components/Modals";
@@ -600,12 +601,10 @@ export default function HomePage() {
                 <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900 to-emerald-950 text-white px-4 py-3 shadow-sm border border-slate-800 flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
-                      {language === "te-IN" ? "Say in Telangana Telugu" : "Say in Hinglish"}
+                      Say in {getLangMeta(language).name}
                     </p>
                     <p className="text-xs text-slate-200 truncate mt-0.5">
-                      {language === "te-IN"
-                        ? '"Lakshmi Garu khata lo rendu kilo sakkara, oka litre noone raasko"'
-                        : '"Ramesh ke khate mein 2 kilo chini aur 1 litre tel likh do"'}
+                      {getLangMeta(language).samplePrompt}
                     </p>
                   </div>
                   <button
