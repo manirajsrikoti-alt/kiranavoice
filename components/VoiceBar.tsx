@@ -135,8 +135,6 @@ const SAMPLE_BATCH_NOTE = `Ramesh ke khate mein 2 kilo chini likh do
 Lakshmi Garu paid 500 via UPI
 Galla se 150 rupaye chai ke nikale`;
 
-const WAKE_WORDS = ["khata", "munshi", "kirana", "खाता", "मुंशी", "కిరాణా", "ఖాతా"];
-
 export function VoiceBar() {
   const applyVoiceCommand = useKiranaStore((s) => s.applyVoiceCommand);
   const language = useKiranaStore((s) => s.language);
@@ -144,11 +142,9 @@ export function VoiceBar() {
   const inventory = useKiranaStore((s) => s.inventory);
   const voiceProfiles = useKiranaStore((s) => s.voiceProfiles);
   const voiceGuardEnabled = useKiranaStore((s) => s.voiceGuardEnabled);
-  const wakeWordEnabled = useKiranaStore((s) => s.wakeWordEnabled);
   const addVoiceProfile = useKiranaStore((s) => s.addVoiceProfile);
   const removeVoiceProfile = useKiranaStore((s) => s.removeVoiceProfile);
   const setVoiceGuardEnabled = useKiranaStore((s) => s.setVoiceGuardEnabled);
-  const setWakeWordEnabled = useKiranaStore((s) => s.setWakeWordEnabled);
   const clearPendingUiAction = useKiranaStore((s) => s.clearPendingUiAction);
   const conversationHistory = useKiranaStore((s) => s.conversationHistory);
   const addConversationTurn = useKiranaStore((s) => s.addConversationTurn);
@@ -193,7 +189,6 @@ export function VoiceBar() {
   const buildStoreContextRef = useRef(buildStoreContext);
   const voiceProfilesRef = useRef(voiceProfiles);
   const voiceGuardRef = useRef(voiceGuardEnabled);
-  const wakeWordRef = useRef(wakeWordEnabled);
   const conversationHistoryRef = useRef(conversationHistory);
 
   useEffect(() => {
@@ -202,7 +197,6 @@ export function VoiceBar() {
     buildStoreContextRef.current = buildStoreContext;
     voiceProfilesRef.current = voiceProfiles;
     voiceGuardRef.current = voiceGuardEnabled;
-    wakeWordRef.current = wakeWordEnabled;
     conversationHistoryRef.current = conversationHistory;
   });
 
@@ -229,14 +223,6 @@ export function VoiceBar() {
     }
 
     const rawText = data.transcript || "";
-    if (options?.fromVad && wakeWordRef.current) {
-      const lower = rawText.toLowerCase();
-      const hasWake = WAKE_WORDS.some((w) => lower.includes(w));
-      if (!hasWake) {
-        setErrorMsg(`Ignored (no wake word "Khata/Munshi"): "${rawText.slice(0, 40)}"`);
-        return;
-      }
-    }
 
     // Silently ignore background customer chatter classified as UNKNOWN
     if (data.parsed.intent === "UNKNOWN" && !data.parsed.needsClarification) {
@@ -828,24 +814,6 @@ export function VoiceBar() {
                     onChange={(e) => setVoiceGuardEnabled(e.target.checked)}
                     className="h-4 w-4 accent-emerald-600"
                     aria-label="Enable authorized voices only"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-                  <div>
-                    <p className="font-semibold text-slate-800">
-                      Wake-Word (&ldquo;Khata&rdquo; / &ldquo;Munshi&rdquo;)
-                    </p>
-                    <p className="text-slate-500">
-                      In Auto-VAD mode, require wake word before logging commands.
-                    </p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={wakeWordEnabled}
-                    onChange={(e) => setWakeWordEnabled(e.target.checked)}
-                    className="h-4 w-4 accent-emerald-600"
-                    aria-label="Require wake word in Auto-VAD"
                   />
                 </div>
 

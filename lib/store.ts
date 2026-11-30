@@ -96,7 +96,6 @@ interface KiranaState {
   activeInvoiceTxn: Transaction | null;
   voiceProfiles: VoiceProfile[];
   voiceGuardEnabled: boolean;
-  wakeWordEnabled: boolean;
 
   setLanguage: (lang: IndianLanguage) => void;
   toggleTheme: () => void;
@@ -118,7 +117,6 @@ interface KiranaState {
   addVoiceProfile: (profile: VoiceProfile) => void;
   removeVoiceProfile: (id: string) => void;
   setVoiceGuardEnabled: (enabled: boolean) => void;
-  setWakeWordEnabled: (enabled: boolean) => void;
   applyVoiceCommand: (
     payload: VoiceCommandPayload,
     resolvedCustomerId?: string
@@ -207,7 +205,6 @@ export const useKiranaStore = create<KiranaState>()(
       activeInvoiceTxn: null,
       voiceProfiles: [],
       voiceGuardEnabled: false,
-      wakeWordEnabled: false,
 
       setLanguage: (language) => set({ language, conversationHistory: [] }),
       addConversationTurn: (turn) =>
@@ -485,7 +482,6 @@ export const useKiranaStore = create<KiranaState>()(
           voiceProfiles: s.voiceProfiles.filter((p) => p.id !== id),
         })),
       setVoiceGuardEnabled: (voiceGuardEnabled) => set({ voiceGuardEnabled }),
-      setWakeWordEnabled: (wakeWordEnabled) => set({ wakeWordEnabled }),
 
       applyVoiceCommand: (payload, resolvedCustomerId) => {
         const state = get();
@@ -1407,7 +1403,6 @@ export const useKiranaStore = create<KiranaState>()(
         transactions: state.transactions,
         voiceProfiles: state.voiceProfiles,
         voiceGuardEnabled: state.voiceGuardEnabled,
-        wakeWordEnabled: state.wakeWordEnabled,
       }),
     }
   )
