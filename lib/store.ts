@@ -168,7 +168,9 @@ function findInventoryMatch(
 
   const fuse = new Fuse(inventory, {
     keys: ["canonicalName", "aliases"],
-    threshold: 0.42,
+    threshold: 0.22,
+    ignoreLocation: true,
+    minMatchCharLength: 3,
   });
   return fuse.search(query)[0]?.item;
 }

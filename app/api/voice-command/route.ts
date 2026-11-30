@@ -327,8 +327,20 @@ async function parseWithGroqFast(
     };
     const raw = data.choices?.[0]?.message?.content;
     if (!raw) return null;
-    const parsedJson = JSON.parse(raw);
-    const validated = VoiceCommandSchema.safeParse(parsedJson);
+    const parsedJson = JSON.parse(raw) as Record<string, unknown>;
+    const cleanJson: Record<string, unknown> = Object.fromEntries(
+      Object.entries(parsedJson).filter(([, v]) => v !== null)
+    );
+    if (Array.isArray(cleanJson.items)) {
+      cleanJson.items = cleanJson.items.map((it) =>
+        it && typeof it === "object"
+          ? Object.fromEntries(
+              Object.entries(it as Record<string, unknown>).filter(([, v]) => v !== null)
+            )
+          : it
+      );
+    }
+    const validated = VoiceCommandSchema.safeParse(cleanJson);
     return validated.success ? validated.data : null;
   } catch {
     return null;
