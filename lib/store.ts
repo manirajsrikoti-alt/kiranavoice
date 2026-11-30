@@ -10,6 +10,7 @@ import {
   VoiceCommandPayload,
 } from "./types";
 import { VoiceProfile } from "./voiceprint";
+import { computeStockPrediction } from "./analytics";
 import {
   SEED_CUSTOMERS,
   SEED_INVENTORY,
@@ -32,6 +33,7 @@ export interface ConfirmationToast {
   canUndo: boolean;
   uncertainNote?: string;
   qrPayload?: ActiveQrModal;
+  invoiceTxn?: Transaction;
 }
 
 export interface PendingDisambiguation {
@@ -102,6 +104,7 @@ interface KiranaState {
   pendingNewItem: PendingNewItem | null;
   pendingNewCustomer: PendingNewCustomer | null;
   activeQr: ActiveQrModal | null;
+  activeInvoiceTxn: Transaction | null;
   voiceProfiles: VoiceProfile[];
   voiceGuardEnabled: boolean;
   wakeWordEnabled: boolean;
@@ -113,6 +116,8 @@ interface KiranaState {
   setUpiId: (upiId: string) => void;
   openQrModal: (qr: ActiveQrModal) => void;
   closeQrModal: () => void;
+  openInvoiceModal: (txn: Transaction) => void;
+  closeInvoiceModal: () => void;
   markQrPaid: () => string;
   getShopBriefing: () => string;
   applyClearanceDiscount: (skuId: string, discountPct: number) => string;
@@ -208,6 +213,7 @@ export const useKiranaStore = create<KiranaState>()(
       pendingNewItem: null,
       pendingNewCustomer: null,
       activeQr: null,
+      activeInvoiceTxn: null,
       voiceProfiles: [],
       voiceGuardEnabled: false,
       wakeWordEnabled: false,
@@ -225,6 +231,8 @@ export const useKiranaStore = create<KiranaState>()(
       setUpiId: (upiId) => set({ upiId }),
       openQrModal: (activeQr) => set({ activeQr }),
       closeQrModal: () => set({ activeQr: null }),
+      openInvoiceModal: (activeInvoiceTxn) => set({ activeInvoiceTxn }),
+      closeInvoiceModal: () => set({ activeInvoiceTxn: null }),
 
       markQrPaid: () => {
         const state = get();
@@ -297,6 +305,19 @@ export const useKiranaStore = create<KiranaState>()(
         const low = state.inventory.filter(
           (i) => i.stockQty <= i.lowStockThreshold
         );
+        const predictedSoon = state.inventory
+          .map((item) => ({
+            item,
+            pred: computeStockPrediction(item, state.transactions, today),
+          }))
+          .filter(
+            (x) =>
+              x.pred.daysLeft !== null &&
+              x.pred.daysLeft <= 7 &&
+              x.item.stockQty > 0
+          )
+          .sort((a, b) => (a.pred.daysLeft ?? 99) - (b.pred.daysLeft ?? 99));
+
         const totalUdhaar = state.customers.reduce(
           (s, c) => s + c.totalUdhaar,
           0
@@ -310,14 +331,25 @@ export const useKiranaStore = create<KiranaState>()(
           .slice(0, 2)
           .map((i) => i.canonicalName)
           .join(", ");
+        const predSnippet =
+          predictedSoon.length > 0
+            ? predictedSoon
+                .slice(0, 2)
+                .map((x) =>
+                  isTe
+                    ? `${x.item.canonicalName} ${x.pred.daysLeft} days lo ayipothundi (${x.item.stockQty} ${x.item.unitType} undi)`
+                    : `${x.item.canonicalName} ${x.pred.daysLeft} din mein khatam hogi (${x.item.stockQty} ${x.item.unitType} bachi hai)`
+                )
+                .join(". ") + ". "
+            : "";
 
         const reply = isTe
           ? `Namaskaram! ${
               expiring.length > 0
                 ? `${expiring.length} items (${expNames}) tvaralo expire avtunnayi, mundu shelf lo pettandi. `
                 : ""
-            }${
-              low.length > 0
+            }${predSnippet}${
+              low.length > 0 && predictedSoon.length === 0
                 ? `${low.length} items (${lowNames}) stock takkuva undi. `
                 : ""
             }Motham customer baaki ₹${totalUdhaar} undi.`
@@ -325,8 +357,8 @@ export const useKiranaStore = create<KiranaState>()(
               expiring.length > 0
                 ? `${expiring.length} items (${expNames}) jaldi expire hone wale hain, inhe aage rakhein. `
                 : ""
-            }${
-              low.length > 0
+            }${predSnippet}${
+              low.length > 0 && predictedSoon.length === 0
                 ? `${low.length} items (${lowNames}) low stock hain. `
                 : ""
             }Total customer udhaar ₹${totalUdhaar} baaki hai.`;
@@ -459,12 +491,14 @@ export const useKiranaStore = create<KiranaState>()(
           inventory: updatedInv,
           transactions: [txn, ...state.transactions],
           lastSnapshot: snapshot,
+          activeInvoiceTxn: txn,
           toast: {
             id: crypto.randomUUID(),
             title: `Bill Saved · ₹${totalAmount}`,
             subtitle: txnItems.map((i) => `${i.qty} ${i.name}`).join(", "),
             spokenReply: reply,
             canUndo: true,
+            invoiceTxn: txn,
           },
         });
         return reply;
@@ -1084,6 +1118,7 @@ export const useKiranaStore = create<KiranaState>()(
                     : `Direct counter entry ₹${totalAmount}`,
               spokenReply: reply,
               canUndo: true,
+              invoiceTxn: txn,
               qrPayload: {
                 title: targetCustomer
                   ? `${targetCustomer.name} · Udhaar Pay`

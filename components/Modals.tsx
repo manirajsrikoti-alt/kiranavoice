@@ -1,15 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, Phone, QrCode, RotateCcw, UserPlus, Users, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, FileText, MessageCircle, Phone, Printer, QrCode, RotateCcw, UserPlus, Users, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useKiranaStore } from "@/lib/store";
+import { buildGstInvoiceData, buildWhatsAppBillUrl } from "@/lib/analytics";
 import { speakIndianReply } from "./VoiceBar";
 
 export function Modals() {
   const storeName = useKiranaStore((s) => s.storeName);
   const upiId = useKiranaStore((s) => s.upiId);
   const language = useKiranaStore((s) => s.language);
+  const customers = useKiranaStore((s) => s.customers);
   const toast = useKiranaStore((s) => s.toast);
   const dismissToast = useKiranaStore((s) => s.dismissToast);
   const undoLastTransaction = useKiranaStore((s) => s.undoLastTransaction);
@@ -18,6 +20,10 @@ export function Modals() {
   const activeQr = useKiranaStore((s) => s.activeQr);
   const closeQrModal = useKiranaStore((s) => s.closeQrModal);
   const markQrPaid = useKiranaStore((s) => s.markQrPaid);
+
+  const activeInvoiceTxn = useKiranaStore((s) => s.activeInvoiceTxn);
+  const openInvoiceModal = useKiranaStore((s) => s.openInvoiceModal);
+  const closeInvoiceModal = useKiranaStore((s) => s.closeInvoiceModal);
 
   const pendingDisambiguation = useKiranaStore((s) => s.pendingDisambiguation);
   const resolveAmbiguousCustomer = useKiranaStore((s) => s.resolveAmbiguousCustomer);
@@ -33,6 +39,23 @@ export function Modals() {
 
   const [newPrice, setNewPrice] = useState("");
   const [newPhone, setNewPhone] = useState("");
+
+  const toastInvoice = toast?.invoiceTxn
+    ? buildGstInvoiceData(
+        toast.invoiceTxn,
+        storeName,
+        upiId,
+        customers.find((c) => c.id === toast.invoiceTxn?.customerId)
+      )
+    : null;
+  const activeInvoice = activeInvoiceTxn
+    ? buildGstInvoiceData(
+        activeInvoiceTxn,
+        storeName,
+        upiId,
+        customers.find((c) => c.id === activeInvoiceTxn.customerId)
+      )
+    : null;
 
   useEffect(() => {
     if (!toast) return;
@@ -65,7 +88,28 @@ export function Modals() {
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+              {toast.invoiceTxn && toastInvoice && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => openInvoiceModal(toast.invoiceTxn!)}
+                    className="px-2.5 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold flex items-center gap-1 hover:bg-indigo-700 cursor-pointer"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    GST Bill
+                  </button>
+                  <a
+                    href={buildWhatsAppBillUrl(toastInvoice)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center gap-1 hover:bg-emerald-700"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    WA Bill
+                  </a>
+                </>
+              )}
               {toast.qrPayload && (
                 <button
                   type="button"
@@ -314,6 +358,129 @@ export function Modals() {
             >
               Mark Paid (UPI Received)
             </button>
+          </div>
+        </div>
+      )}
+
+      {activeInvoice && (
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div
+            id="gst-invoice-print"
+            className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl space-y-4 text-slate-900 max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-start justify-between gap-2 border-b border-slate-200 pb-3">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+                  Tax Invoice (GST)
+                </p>
+                <h2 className="text-lg font-extrabold text-slate-900">
+                  {activeInvoice.storeName}
+                </h2>
+                <p className="text-xs text-slate-500">
+                  GSTIN: {activeInvoice.gstin} · UPI: {activeInvoice.upiId}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeInvoiceModal}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 no-print cursor-pointer"
+                aria-label="Close GST invoice"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200">
+              <div>
+                <p className="text-slate-500">Invoice No</p>
+                <p className="font-bold">{activeInvoice.invoiceNo}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-slate-500">Date</p>
+                <p className="font-bold">{activeInvoice.dateStr}</p>
+              </div>
+              <div>
+                <p className="text-slate-500">Customer</p>
+                <p className="font-bold">{activeInvoice.customerName}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-slate-500">Payment</p>
+                <p className="font-bold text-emerald-700">{activeInvoice.paymentMode}</p>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-500">
+                    <th className="py-1.5 font-semibold">Item (HSN)</th>
+                    <th className="py-1.5 font-semibold text-right">Qty</th>
+                    <th className="py-1.5 font-semibold text-right">Taxable</th>
+                    <th className="py-1.5 font-semibold text-right">GST 5%</th>
+                    <th className="py-1.5 font-semibold text-right">Total</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {activeInvoice.lines.map((line, idx) => (
+                    <tr key={idx}>
+                      <td className="py-2 pr-2 font-semibold text-slate-800">
+                        {line.name}{" "}
+                        <span className="text-[10px] text-slate-400">({line.hsn})</span>
+                      </td>
+                      <td className="py-2 text-right tabular-nums">
+                        {line.qty} {line.unit}
+                      </td>
+                      <td className="py-2 text-right tabular-nums">
+                        ₹{line.taxableValue}
+                      </td>
+                      <td className="py-2 text-right tabular-nums">
+                        ₹{(line.cgst + line.sgst).toFixed(2)}
+                      </td>
+                      <td className="py-2 text-right font-bold tabular-nums">
+                        ₹{line.total}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="border-t border-slate-200 pt-3 space-y-1 text-xs">
+              <div className="flex justify-between text-slate-600">
+                <span>Taxable Subtotal</span>
+                <span className="tabular-nums">₹{activeInvoice.taxableSubtotal}</span>
+              </div>
+              <div className="flex justify-between text-slate-600">
+                <span>CGST (2.5%) + SGST (2.5%)</span>
+                <span className="tabular-nums">
+                  ₹{activeInvoice.totalCgst} + ₹{activeInvoice.totalSgst}
+                </span>
+              </div>
+              <div className="flex justify-between text-base font-extrabold text-slate-900 pt-1">
+                <span>Grand Total</span>
+                <span className="tabular-nums">₹{activeInvoice.grandTotal}</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 pt-1 no-print">
+              <a
+                href={buildWhatsAppBillUrl(activeInvoice)}
+                target="_blank"
+                rel="noreferrer"
+                className="py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5"
+              >
+                <MessageCircle className="w-4 h-4" />
+                Send Bill on WhatsApp
+              </a>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-4 h-4" />
+                Download / Print PDF
+              </button>
+            </div>
           </div>
         </div>
       )}

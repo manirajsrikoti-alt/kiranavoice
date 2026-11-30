@@ -83,3 +83,24 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #gst-invoice-print,
+  #gst-invoice-print * {
+    visibility: visible;
+  }
+  #gst-invoice-print {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    padding: 24px;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

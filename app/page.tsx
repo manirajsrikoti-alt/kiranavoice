@@ -7,6 +7,7 @@ import {
   Camera,
   Download,
   ExternalLink,
+  FileText,
   Globe,
   IndianRupee,
   MessageCircle,
@@ -26,8 +27,10 @@ import {
   Upload,
   Users,
   Volume2,
+  WifiOff,
 } from "lucide-react";
 import { useKiranaStore } from "@/lib/store";
+import { computeCustomerRisk, computeStockPrediction } from "@/lib/analytics";
 import { inventoryToCsv, parseInventoryCsv } from "@/lib/csv";
 import { VoiceBar, speakIndianReply } from "@/components/VoiceBar";
 import { Modals } from "@/components/Modals";
@@ -89,6 +92,19 @@ export default function HomePage() {
   const updateCustomerPhone = useKiranaStore((s) => s.updateCustomerPhone);
   const importInventoryItems = useKiranaStore((s) => s.importInventoryItems);
   const openQrModal = useKiranaStore((s) => s.openQrModal);
+  const openInvoiceModal = useKiranaStore((s) => s.openInvoiceModal);
+  const isOffline = useSyncExternalStore(
+    (cb) => {
+      window.addEventListener("online", cb);
+      window.addEventListener("offline", cb);
+      return () => {
+        window.removeEventListener("online", cb);
+        window.removeEventListener("offline", cb);
+      };
+    },
+    () => !navigator.onLine,
+    () => false
+  );
   const getShopBriefing = useKiranaStore((s) => s.getShopBriefing);
   const applyClearanceDiscount = useKiranaStore((s) => s.applyClearanceDiscount);
   const addCartTransaction = useKiranaStore((s) => s.addCartTransaction);
@@ -101,6 +117,12 @@ export default function HomePage() {
   useEffect(() => {
     hydrateFromCloud();
   }, [hydrateFromCloud]);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+  }, []);
 
   const today = useSyncExternalStore(
     () => () => {},
@@ -564,6 +586,12 @@ export default function HomePage() {
 
       <div className="lg:pl-64">
         <main className="max-w-7xl mx-auto px-3 sm:px-6 py-4 lg:py-6 space-y-4">
+          {isOffline && (
+            <div className="rounded-xl bg-amber-100 border border-amber-300 text-amber-950 px-3.5 py-2 text-xs font-semibold flex items-center gap-2">
+              <WifiOff className="w-4 h-4 text-amber-700 shrink-0" />
+              Offline PWA Mode active — Khata &amp; POS bills are saved locally and will sync when internet returns.
+            </div>
+          )}
           {tab === "counter" && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
               {/* Left Column: Overview, KPIs, Urgent Alerts & Log */}
@@ -691,14 +719,18 @@ export default function HomePage() {
                         );
                       })}
                       <div className="flex flex-wrap gap-1.5 pt-0.5">
-                        {urgentAlerts.lowStock.map((item) => (
-                          <span
-                            key={`low-${item.skuId}`}
-                            className="text-xs px-2.5 py-1 rounded-lg bg-amber-100 text-amber-950 font-semibold border border-amber-300"
-                          >
-                            {item.canonicalName}: Only {item.stockQty} {item.unitType}
-                          </span>
-                        ))}
+                        {urgentAlerts.lowStock.map((item) => {
+                          const pred = computeStockPrediction(item, transactions, today);
+                          return (
+                            <span
+                              key={`low-${item.skuId}`}
+                              className="text-xs px-2.5 py-1 rounded-lg bg-amber-100 text-amber-950 font-semibold border border-amber-300"
+                            >
+                              {item.canonicalName}: Only {item.stockQty} {item.unitType}
+                              {pred.daysLeft !== null ? ` (~${pred.daysLeft}d left)` : ""}
+                            </span>
+                          );
+                        })}
                       </div>
                     </div>
                   </section>
@@ -729,9 +761,24 @@ export default function HomePage() {
                               : t.note || "Counter entry"}
                           </p>
                         </div>
-                        <span className="text-sm font-extrabold text-slate-900 shrink-0 tabular-nums">
-                          ₹{t.totalAmount}
-                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {(t.type === "SALE_CASH" ||
+                            t.type === "SALE_UPI" ||
+                            t.type === "SALE_UDHAAR") && (
+                            <button
+                              type="button"
+                              onClick={() => openInvoiceModal(t)}
+                              className="px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                              title="Open GST Invoice & WhatsApp"
+                            >
+                              <FileText className="w-3 h-3" />
+                              Bill
+                            </button>
+                          )}
+                          <span className="text-sm font-extrabold text-slate-900 tabular-nums">
+                            ₹{t.totalAmount}
+                          </span>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -759,6 +806,13 @@ export default function HomePage() {
                         .join("")
                         .slice(0, 2)
                         .toUpperCase();
+                      const risk = computeCustomerRisk(c, transactions, today);
+                      const riskBadgeClass =
+                        risk.level === "HIGH"
+                          ? "bg-rose-100 text-rose-800 border-rose-200"
+                          : risk.level === "MEDIUM"
+                            ? "bg-amber-100 text-amber-800 border-amber-200"
+                            : "bg-emerald-100 text-emerald-800 border-emerald-200";
                       const waText = encodeURIComponent(
                         `Namaste ${c.name} ji, ${storeName} par aapka total udhaar ₹${c.totalUdhaar} baaki hai. Kripya UPI ya cash se jama kar dein.`
                       );
@@ -770,9 +824,19 @@ export default function HomePage() {
                                 {initials}
                               </div>
                               <div className="min-w-0">
-                                <p className="text-sm font-bold text-slate-900 truncate">
-                                  {c.name}
-                                </p>
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <p className="text-sm font-bold text-slate-900 truncate">
+                                    {c.name}
+                                  </p>
+                                  {c.totalUdhaar > 0 && (
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded-md border text-[9px] font-extrabold uppercase tracking-wider ${riskBadgeClass}`}
+                                      title={risk.reason}
+                                    >
+                                      {risk.level} RISK
+                                    </span>
+                                  )}
+                                </div>
                                 <p className="text-xs text-slate-500">
                                   {c.phone === "0000000000" ? (
                                     <button
@@ -1090,6 +1154,7 @@ export default function HomePage() {
                   const expDays = item.expiryDate
                     ? daysBetween(today, item.expiryDate)
                     : null;
+                  const stockPred = computeStockPrediction(item, transactions, today);
                   return (
                     <div
                       key={item.skuId}
@@ -1104,15 +1169,28 @@ export default function HomePage() {
                             Aliases: {item.aliases.join(", ")}
                           </p>
                         </div>
-                        <span
-                          className={`px-2.5 py-1 rounded-lg text-xs font-bold shrink-0 tabular-nums ${
-                            item.stockQty <= item.lowStockThreshold
-                              ? "bg-amber-100 text-amber-900"
-                              : "bg-slate-100 text-slate-800"
-                          }`}
-                        >
-                          {item.stockQty} {item.unitType}
-                        </span>
+                        <div className="flex flex-col items-end gap-1 shrink-0">
+                          <span
+                            className={`px-2.5 py-1 rounded-lg text-xs font-bold tabular-nums ${
+                              item.stockQty <= item.lowStockThreshold
+                                ? "bg-amber-100 text-amber-900"
+                                : "bg-slate-100 text-slate-800"
+                            }`}
+                          >
+                            {item.stockQty} {item.unitType}
+                          </span>
+                          {stockPred.daysLeft !== null && (
+                            <span
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold tabular-nums ${
+                                stockPred.daysLeft <= 5
+                                  ? "bg-rose-100 text-rose-800"
+                                  : "bg-emerald-50 text-emerald-700"
+                              }`}
+                            >
+                              ~{stockPred.daysLeft}d left ({stockPred.dailyBurnRate}/{item.unitType === "kg" ? "kg" : "d"})
+                            </span>
+                          )}
+                        </div>
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 pt-1 border-t border-slate-100">

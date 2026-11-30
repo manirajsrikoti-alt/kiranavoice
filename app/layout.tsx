@@ -5,6 +5,12 @@ export const metadata: Metadata = {
   title: "KiranaVoice — Hands-Free Kirana Manager",
   description:
     "Voice-first billing, udhaar khata, wholesale expiry & supplier manager for Indian kirana stores.",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "KiranaVoice",
+  },
 };
 
 export const viewport: Viewport = {
