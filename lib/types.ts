@@ -77,12 +77,13 @@ export const VoiceIntentSchema = z.enum([
   "APPLY_DISCOUNT",
   "NAVIGATE_ACTION",
   "ADD_SUPPLIER",
+  "ADD_INVENTORY_ITEM",
   "UNKNOWN",
 ]);
 
 export const VoiceItemSchema = z.object({
   name: z.string().describe("Spoken or canonical item name, e.g. Sugar, Cooking Oil, Amul Butter"),
-  qty: z.number().positive().describe("Numeric quantity (convert paav=0.25, aadha=0.5, sawa=1.25, dedh=1.5, dhai=2.5)"),
+  qty: z.number().positive().default(1).describe("Numeric quantity (convert paav=0.25, aadha=0.5, sawa=1.25, dedh=1.5, dhai=2.5; default 1 if unspecified)"),
   unit: z.string().default("pcs").describe("Unit: kg, L, pcs, pkt, peti"),
   costPrice: z.number().nonnegative().optional().describe("Wholesale cost per unit if mentioned"),
   mrp: z.number().nonnegative().optional().describe("MRP per unit if mentioned"),

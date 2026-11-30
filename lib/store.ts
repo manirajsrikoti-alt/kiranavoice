@@ -695,6 +695,76 @@ export const useKiranaStore = create<KiranaState>()(
           return { spokenReply: reply };
         }
 
+        if (payload.intent === "ADD_INVENTORY_ITEM") {
+          const item = payload.items[0];
+          if (!item?.name?.trim()) {
+            const q = payload.clarificationQuestion || r.fallbackUnclear;
+            return { spokenReply: q, needsInput: true };
+          }
+          const price = item.sellingPrice || item.mrp || payload.amount || 0;
+          if (price <= 0) {
+            const q = r.askNewItemPrice(item.name);
+            set({
+              pendingNewItem: {
+                payload,
+                itemName: item.name,
+                qty: item.qty > 1 ? item.qty : 10,
+                unit: item.unit || "pcs",
+              },
+            });
+            return { spokenReply: q, needsInput: true };
+          }
+          const existing = findInventoryMatch(state.inventory, item.name);
+          let updatedInv: InventoryItem[];
+          let title: string;
+          if (existing) {
+            updatedInv = state.inventory.map((inv) =>
+              inv.skuId === existing.skuId
+                ? {
+                    ...inv,
+                    sellingPrice: price,
+                    mrp: item.mrp || Math.max(inv.mrp, price),
+                    costPrice: item.costPrice ?? inv.costPrice,
+                  }
+                : inv
+            );
+            title = `Price Updated · ${existing.canonicalName} (₹${price})`;
+          } else {
+            const newSku: InventoryItem = {
+              skuId: `sku-${crypto.randomUUID().slice(0, 6)}`,
+              canonicalName: item.name.trim(),
+              aliases: [item.name.trim().toLowerCase()],
+              unitType: (item.unit as InventoryItem["unitType"]) || "pcs",
+              costPrice: item.costPrice ?? Number((price * 0.85).toFixed(2)),
+              mrp: item.mrp || price,
+              sellingPrice: price,
+              stockQty: item.qty > 1 ? item.qty : 10,
+              lowStockThreshold: 5,
+              expiryDate: item.expiryDate,
+              supplierId: state.suppliers[0]?.id || "sup-gupta",
+              lastSoldDate: todayIso(),
+            };
+            updatedInv = [newSku, ...state.inventory];
+            title = `Item Added · ${newSku.canonicalName} (₹${price})`;
+          }
+          const reply =
+            payload.spokenReply ||
+            `${item.name} inventory updated at ₹${price}.`;
+          set({
+            inventory: updatedInv,
+            activeTab: "inventory",
+            lastSnapshot: snapshot,
+            toast: {
+              id: crypto.randomUUID(),
+              title,
+              subtitle: reply,
+              spokenReply: reply,
+              canUndo: true,
+            },
+          });
+          return { spokenReply: reply };
+        }
+
         // 2. Customer resolution for UDHAAR / PAYMENT_RECEIVED
         let targetCustomer: Customer | undefined;
         if (
