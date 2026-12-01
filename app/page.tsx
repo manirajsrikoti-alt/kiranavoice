@@ -63,6 +63,7 @@ export default function HomePage() {
   const [billFile, setBillFile] = useState<File | null>(null);
   const [billNote, setBillNote] = useState("");
   const [scanningBill, setScanningBill] = useState(false);
+  const [billError, setBillError] = useState("");
 
   // Inline customer phone editor
   const [phoneEditId, setPhoneEditId] = useState<string | null>(null);
@@ -324,6 +325,7 @@ export default function HomePage() {
     e.preventDefault();
     if (!billFile || scanningBill) return;
     setScanningBill(true);
+    setBillError("");
     try {
       const form = new FormData();
       form.append("image", billFile);
@@ -336,7 +338,12 @@ export default function HomePage() {
           items?: Array<z.infer<typeof VoiceItemSchema>>;
           spokenReply?: string;
         };
+        error?: string;
       };
+      if (data.error) {
+        setBillError(data.error);
+        return;
+      }
       if (data.bill?.items?.length) {
         const result = applyVoiceCommand({
           intent: "PURCHASE_STOCK",
@@ -351,7 +358,11 @@ export default function HomePage() {
         setBillFile(null);
         setBillNote("");
         await speakIndianReply(result.spokenReply, false, language);
+      } else {
+        setBillError("Could not read items from bill photo.");
       }
+    } catch {
+      setBillError("Bill scan unavailable right now.");
     } finally {
       setScanningBill(false);
     }
@@ -1434,6 +1445,9 @@ export default function HomePage() {
                     {scanningBill ? "Scanning Bill..." : "Scan & Add to Stock"}
                   </button>
                 </div>
+                {billError && (
+                  <p className="text-xs font-medium text-rose-600">{billError}</p>
+                )}
               </form>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

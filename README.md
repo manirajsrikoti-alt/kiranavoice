@@ -46,6 +46,15 @@ During peak morning (8–11 AM) and evening (6–9 PM) rush hours, a kirana owne
 
 ---
 
+## Docker Quickstart (No API Keys Required for UI/POS)
+
+```bash
+docker compose up --build
+```
+Then open [http://localhost:3000](http://localhost:3000). The app loads the full Counter, Quick POS, Inventory, Suppliers, Reports, and Offline PWA with demo seed data even without a `.env` file (features requiring external AI keys display a clean `"API key not set"` message).
+
+---
+
 ## Local Setup
 
 1. **Install dependencies:**
@@ -53,16 +62,14 @@ During peak morning (8–11 AM) and evening (6–9 PM) rush hours, a kirana owne
    npm install
    ```
 
-2. **Configure `.env.local`:**
-   ```env
-   GROQ_API_KEY=your_groq_api_key
-   SARVAM_API_KEY=your_sarvam_api_key
-   AWS_REGION=us-east-1
-   BEDROCK_MODEL_ID=us.amazon.nova-lite-v1:0
-   # Required for Vercel / non-CLI environments:
-   AWS_ACCESS_KEY_ID=your_aws_access_key_id
-   AWS_SECRET_ACCESS_KEY=your_aws_secret_access_key
+2. **Configure environment variables:**
+   ```bash
+   cp .env.example .env.local
    ```
+   Fill in your keys in `.env.local` (all keys are optional for running the UI/POS locally):
+   - `SARVAM_API_KEY`, `GROQ_API_KEY`
+   - `AWS_REGION`, `BEDROCK_MODEL_ID`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`
+   - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`
 
 3. **Run the development server:**
    ```bash

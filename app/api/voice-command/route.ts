@@ -120,7 +120,7 @@ async function transcribeWithGroq(
 ): Promise<{ transcript: string; lowAsrConfidence: boolean }> {
   const groqKey = process.env.GROQ_API_KEY;
   if (!groqKey) {
-    throw new Error("Neither SARVAM_API_KEY nor GROQ_API_KEY succeeded");
+    throw new Error("Speech API key not set (set SARVAM_API_KEY or GROQ_API_KEY in .env).");
   }
 
   // Map language code to Whisper 2-letter code
@@ -387,6 +387,11 @@ export async function POST(req: NextRequest) {
       if (sarvamTranscript) {
         transcript = sarvamTranscript;
         asrEngine = "sarvam";
+      } else if (!process.env.GROQ_API_KEY) {
+        return NextResponse.json({
+          error:
+            "Voice ASR key not set (set SARVAM_API_KEY or GROQ_API_KEY in .env). You can still use Type/Quick POS & Offline Khata.",
+        });
       } else {
         const groqResult = await transcribeWithGroq(audioFile, activeLanguage);
         transcript = groqResult.transcript;
@@ -449,6 +454,16 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    const hasAwsCreds = Boolean(
+      process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY
+    );
+    if (!hasAwsCreds && !process.env.GROQ_API_KEY) {
+      return NextResponse.json({
+        error:
+          "AI NLU key not set (set GROQ_API_KEY or AWS Bedrock credentials in .env). Quick navigation & manual POS still work.",
+      });
+    }
+
     const modelId =
       process.env.BEDROCK_MODEL_ID || "us.amazon.nova-lite-v1:0";
 
@@ -467,8 +482,11 @@ export async function POST(req: NextRequest) {
     });
   } catch (err) {
     console.error("voice-command error:", err);
-    const message =
+    const rawMsg =
       err instanceof Error ? err.message : "Failed to process voice command";
-    return NextResponse.json({ error: message }, { status: 500 });
+    const message = /credential|Could not load credentials|key not set/i.test(rawMsg)
+      ? "API key not set — add SARVAM_API_KEY / GROQ_API_KEY or AWS credentials in .env."
+      : rawMsg;
+    return NextResponse.json({ error: message }, { status: 200 });
   }
 }

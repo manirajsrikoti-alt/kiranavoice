@@ -30,6 +30,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Missing bill image" }, { status: 400 });
     }
 
+    if (!process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) {
+      return NextResponse.json({
+        error: "Bill scan API key not set (set AWS_ACCESS_KEY_ID & AWS_SECRET_ACCESS_KEY in .env).",
+      });
+    }
+
     const bytes = new Uint8Array(await imageFile.arrayBuffer());
     const mediaType = imageFile.type?.startsWith("image/")
       ? imageFile.type

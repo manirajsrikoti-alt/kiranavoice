@@ -52,6 +52,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (!process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) {
+      return NextResponse.json({
+        error: "Batch AI key not set (set AWS_ACCESS_KEY_ID & AWS_SECRET_ACCESS_KEY in .env).",
+      });
+    }
+
     const activeLanguage =
       body.language === "te-IN" || body.language === "hi-IN"
         ? body.language
